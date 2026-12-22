@@ -1,0 +1,29 @@
+import { NextRequest } from "next/server";
+import { requireAdmin } from "@/lib/auth/session";
+import { createStudentSchema } from "@/lib/validations/schemas";
+import { createStudent, listStudents } from "@/services/student.service";
+import { handleApiError, jsonOk } from "@/lib/http/responses";
+
+export async function GET(request: NextRequest) {
+  try {
+    await requireAdmin();
+    const includeInactive =
+      request.nextUrl.searchParams.get("includeInactive") === "true";
+    const students = await listStudents({ includeInactive });
+    return jsonOk({ students });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    await requireAdmin();
+    const body: unknown = await request.json();
+    const parsed = createStudentSchema.parse(body);
+    const student = await createStudent(parsed);
+    return jsonOk({ student }, 201);
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
