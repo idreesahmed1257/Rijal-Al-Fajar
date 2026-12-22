@@ -13,6 +13,7 @@ import type { DailyCounts } from "@/services/attendance-stats";
 export interface RecentActivityItem {
   id: string;
   studentName: string;
+  studentAddress: string;
   dateKey: string;
   status: "present" | "absent";
   updatedByName: string;
@@ -48,24 +49,33 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
 
   const [students, admins] = await Promise.all([
     studentIds.length > 0
-      ? Student.find({ _id: { $in: studentIds } }).select("name").lean()
+      ? Student.find({ _id: { $in: studentIds } }).select("name address").lean()
       : [],
     adminIds.length > 0
       ? Admin.find({ _id: { $in: adminIds } }).select("name").lean()
       : [],
   ]);
 
-  const studentMap = new Map(students.map((s) => [s._id.toString(), s.name]));
+  const studentMap = new Map(
+    students.map((s) => [
+      s._id.toString(),
+      { name: s.name, address: s.address ?? "" },
+    ])
+  );
   const adminMap = new Map(admins.map((a) => [a._id.toString(), a.name]));
 
-  const recentActivity: RecentActivityItem[] = recentRecords.map((rec) => ({
-    id: rec._id.toString(),
-    studentName: studentMap.get(rec.studentId.toString()) ?? "Student",
-    dateKey: rec.dateKey,
-    status: rec.status,
-    updatedByName: adminMap.get(rec.updatedBy.toString()) ?? "Admin",
-    updatedAt: rec.updatedAt.toISOString(),
-  }));
+  const recentActivity: RecentActivityItem[] = recentRecords.map((rec) => {
+    const studentInfo = studentMap.get(rec.studentId.toString());
+    return {
+      id: rec._id.toString(),
+      studentName: studentInfo?.name ?? "Student",
+      studentAddress: studentInfo?.address ?? "",
+      dateKey: rec.dateKey,
+      status: rec.status,
+      updatedByName: adminMap.get(rec.updatedBy.toString()) ?? "Admin",
+      updatedAt: rec.updatedAt.toISOString(),
+    };
+  });
 
   return {
     todayDateKey,

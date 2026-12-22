@@ -17,6 +17,7 @@ import { APP_CONFIG } from "@/config/app";
 import type { AuthenticatedAdmin } from "@/lib/auth/session";
 import { apiRequest } from "@/lib/http/client";
 import { BrandMark } from "@/components/ui/BrandMark";
+import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 
 const ADMIN_NAV_ITEMS = [
   { href: "/dashboard", label: "Home", icon: Home },
@@ -117,73 +118,77 @@ export function AppShell({ admin, children }: AppShellProps) {
             })}
           </nav>
 
-          {admin ? (
-            <div className="relative" ref={menuRef}>
-              <button
-                type="button"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                aria-expanded={menuOpen}
-                aria-haspopup="menu"
-                aria-label="Account and settings menu"
-                className="inline-flex items-center gap-2 min-h-11 min-w-11 justify-center rounded-full px-2.5 text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
-              >
-                <UserCircle2 className="h-6 w-6 text-brand" aria-hidden="true" />
-                <span className="hidden sm:inline text-sm font-medium max-w-32 truncate">
-                  {admin.name}
-                </span>
-              </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <InstallAppButton compact />
 
-              {menuOpen ? (
-                <div
-                  role="menu"
-                  className="absolute right-0 mt-1.5 w-60 rounded-xl bg-surface border border-line shadow-lg py-1.5 z-40"
+            {admin ? (
+              <div className="relative" ref={menuRef}>
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                  aria-label="Account and settings menu"
+                  className="inline-flex items-center gap-2 min-h-11 min-w-11 justify-center rounded-full px-2.5 text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
                 >
-                  <div className="px-3.5 py-2.5 border-b border-line">
-                    <p className="text-sm font-semibold text-ink truncate">
-                      {admin.name}
-                    </p>
-                    <p className="text-xs text-ink-muted truncate">
-                      {admin.email}
-                    </p>
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-brand mt-1">
-                      {admin.role === "owner" ? "Primary Admin" : "Administrator"}
-                    </p>
-                  </div>
+                  <UserCircle2 className="h-6 w-6 text-brand" aria-hidden="true" />
+                  <span className="hidden sm:inline text-sm font-medium max-w-32 truncate">
+                    {admin.name}
+                  </span>
+                </button>
 
-                  {admin.role === "owner" ? (
-                    <Link
-                      href="/settings/admins"
-                      role="menuitem"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-3.5 min-h-11 text-sm text-ink hover:bg-surface-subtle transition-colors"
-                    >
-                      <Shield className="h-4 w-4 text-brand" aria-hidden="true" />
-                      <span>Manage Administrators</span>
-                    </Link>
-                  ) : null}
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={signingOut}
-                    onClick={handleSignOut}
-                    className="w-full flex items-center gap-2.5 px-3.5 min-h-11 text-sm text-absent hover:bg-absent-soft/60 transition-colors cursor-pointer"
+                {menuOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-1.5 w-60 rounded-xl bg-surface border border-line shadow-lg py-1.5 z-40"
                   >
-                    <LogOut className="h-4 w-4" aria-hidden="true" />
-                    <span>{signingOut ? "Signing out..." : "Sign out"}</span>
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1.5 min-h-10 px-3 rounded-[var(--radius-control)] border border-line bg-surface text-xs sm:text-sm font-semibold text-brand hover:bg-surface-subtle transition-colors shrink-0"
-            >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
-              <span>Admin Sign In</span>
-            </Link>
-          )}
+                    <div className="px-3.5 py-2.5 border-b border-line">
+                      <p className="text-sm font-semibold text-ink truncate">
+                        {admin.name}
+                      </p>
+                      <p className="text-xs text-ink-muted truncate">
+                        {admin.email}
+                      </p>
+                      <p className="text-[11px] font-medium uppercase tracking-wide text-brand mt-1">
+                        {admin.role === "owner" ? "Primary Admin" : "Administrator"}
+                      </p>
+                    </div>
+
+                    {admin.role === "owner" ? (
+                      <Link
+                        href="/settings/admins"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-3.5 min-h-11 text-sm text-ink hover:bg-surface-subtle transition-colors"
+                      >
+                        <Shield className="h-4 w-4 text-brand" aria-hidden="true" />
+                        <span>Manage Administrators</span>
+                      </Link>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={signingOut}
+                      onClick={handleSignOut}
+                      className="w-full flex items-center gap-2.5 px-3.5 min-h-11 text-sm text-absent hover:bg-absent-soft/60 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="h-4 w-4" aria-hidden="true" />
+                      <span>{signingOut ? "Signing out..." : "Sign out"}</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 min-h-10 px-3 rounded-[var(--radius-control)] border border-line bg-surface text-xs sm:text-sm font-semibold text-brand hover:bg-surface-subtle transition-colors shrink-0"
+              >
+                <LogIn className="h-4 w-4" aria-hidden="true" />
+                <span>Admin</span>
+              </Link>
+            )}
+          </div>
         </div>
       </header>
 

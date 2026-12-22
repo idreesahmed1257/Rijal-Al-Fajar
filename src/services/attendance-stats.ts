@@ -12,6 +12,7 @@ export interface DailyCounts {
 export interface WeeklyStudentInput {
   id: string;
   name: string;
+  address?: string;
   isActive: boolean;
   createdDateKey: string;
   deactivatedDateKey: string | null;
@@ -33,6 +34,7 @@ export interface WeeklyDayCell {
 export interface WeeklyStudentSummary {
   studentId: string;
   name: string;
+  address: string;
   isActive: boolean;
   presentDays: number;
   absentDays: number;
@@ -193,6 +195,7 @@ export function calculateWeeklyStats(params: {
     return {
       studentId: student.id,
       name: student.name,
+      address: student.address ?? "",
       isActive: student.isActive,
       presentDays,
       absentDays,

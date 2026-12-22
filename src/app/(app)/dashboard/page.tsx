@@ -212,7 +212,12 @@ export default async function DashboardPage() {
                   <p className="text-sm font-medium text-ink truncate">
                     {item.studentName}
                   </p>
-                  <p className="text-xs text-ink-muted truncate">
+                  {item.studentAddress ? (
+                    <p className="text-xs font-medium text-ink-muted truncate">
+                      {item.studentAddress}
+                    </p>
+                  ) : null}
+                  <p className="text-xs text-ink-muted/85 truncate">
                     {formatDateKeyShort(item.dateKey)} · by {item.updatedByName}
                   </p>
                 </div>

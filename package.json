@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "setup-owner": "tsx scripts/setup-owner.ts"
+    "setup-owner": "tsx scripts/setup-owner.ts",
+    "add-admin": "tsx scripts/add-admin.ts",
+    "seed:dec2026": "tsx scripts/seed-dec-2026.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

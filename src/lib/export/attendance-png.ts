@@ -113,10 +113,12 @@ export async function renderDailyAttendancePng(
   const padding = 48;
   const headerHeight = 168;
   const statsHeight = 124;
-  const rowHeight = 74;
+  const rowHeight = 88;
   const footerHeight = 76;
-  const rows = data.rows;
-  const listHeight = Math.max(1, rows.length) * rowHeight + 24;
+  const rows = data.rows.filter((row) => row.status === "present");
+  const sectionHeaderHeight = 52;
+  const listHeight =
+    sectionHeaderHeight + Math.max(1, rows.length) * rowHeight + 16;
   const height =
     padding +
     headerHeight +
@@ -204,15 +206,36 @@ export async function renderDailyAttendancePng(
   ctx.lineWidth = 2;
   ctx.stroke();
 
+  ctx.fillStyle = COLORS.present;
+  ctx.font = `700 20px ${FONT_FAMILY}`;
+  ctx.fillText(
+    `PRESENT STUDENTS (${rows.length})`,
+    padding + 28,
+    y + 36
+  );
+
+  ctx.beginPath();
+  ctx.moveTo(padding + 28, y + sectionHeaderHeight);
+  ctx.lineTo(padding + cardWidth - 28, y + sectionHeaderHeight);
+  ctx.strokeStyle = COLORS.border;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const rowsStartY = y + sectionHeaderHeight;
+
   if (rows.length === 0) {
     ctx.fillStyle = COLORS.muted;
-    ctx.font = `500 26px ${FONT_FAMILY}`;
+    ctx.font = `500 25px ${FONT_FAMILY}`;
     ctx.textAlign = "center";
-    ctx.fillText("No students recorded for this date.", width / 2, y + 58);
+    ctx.fillText(
+      "No students marked Present for this date.",
+      width / 2,
+      rowsStartY + 54
+    );
     ctx.textAlign = "left";
   } else {
     rows.forEach((row, index) => {
-      const ry = y + 12 + index * rowHeight;
+      const ry = rowsStartY + 8 + index * rowHeight;
       if (index > 0) {
         ctx.beginPath();
         ctx.moveTo(padding + 28, ry);
@@ -224,7 +247,11 @@ export async function renderDailyAttendancePng(
 
       ctx.fillStyle = COLORS.muted;
       ctx.font = `600 22px ${FONT_FAMILY}`;
-      ctx.fillText(`${index + 1}.`, padding + 28, ry + 45);
+      ctx.fillText(
+        `${index + 1}.`,
+        padding + 28,
+        row.studentAddress ? ry + 39 : ry + 51
+      );
 
       ctx.fillStyle = COLORS.ink;
       ctx.font = `600 26px ${FONT_FAMILY}`;
@@ -234,8 +261,18 @@ export async function renderDailyAttendancePng(
       ctx.fillText(
         truncateText(ctx, displayName, cardWidth - 300),
         padding + 76,
-        ry + 45
+        row.studentAddress ? ry + 39 : ry + 51
       );
+
+      if (row.studentAddress) {
+        ctx.fillStyle = COLORS.muted;
+        ctx.font = `500 19px ${FONT_FAMILY}`;
+        ctx.fillText(
+          truncateText(ctx, row.studentAddress, cardWidth - 300),
+          padding + 76,
+          ry + 68
+        );
+      }
 
       const badgeW = 166;
       const badgeH = 44;
@@ -404,19 +441,29 @@ export async function renderWeeklyAttendancePng(
       }
 
       ctx.fillStyle = COLORS.ink;
-      ctx.font = `700 25px ${FONT_FAMILY}`;
+      ctx.font = `700 24px ${FONT_FAMILY}`;
       ctx.fillText(
         truncateText(ctx, student.name, 360),
         padding + 28,
-        ry + 42
+        student.address ? ry + 34 : ry + 42
       );
 
+      if (student.address) {
+        ctx.fillStyle = COLORS.muted;
+        ctx.font = `600 18px ${FONT_FAMILY}`;
+        ctx.fillText(
+          truncateText(ctx, student.address, 360),
+          padding + 28,
+          ry + 61
+        );
+      }
+
       ctx.fillStyle = COLORS.muted;
-      ctx.font = `600 19px ${FONT_FAMILY}`;
+      ctx.font = `600 18px ${FONT_FAMILY}`;
       ctx.fillText(
         `${student.presentDays}P · ${student.absentDays}A · ${student.unmarkedDays}U`,
         padding + 28,
-        ry + 76
+        student.address ? ry + 88 : ry + 76
       );
 
       const pillSize = 52;

@@ -11,6 +11,7 @@ import { GeometricPattern } from "@/components/ui/GeometricPattern";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 
 interface LoginFormProps {
   sessionExpired: boolean;
@@ -191,13 +192,16 @@ export function LoginForm({
             </Button>
           </form>
 
-          <div className="pt-1 text-center">
-            <Link
-              href="/dashboard"
-              className="text-xs font-medium text-ink-muted hover:text-brand hover:underline"
-            >
-              View attendance without signing in
-            </Link>
+          <div className="pt-1 space-y-2.5 text-center">
+            <InstallAppButton />
+            <div>
+              <Link
+                href="/dashboard"
+                className="text-xs font-medium text-ink-muted hover:text-brand hover:underline"
+              >
+                View attendance without signing in
+              </Link>
+            </div>
           </div>
 
           {!ownerExists && webSetupEnabled ? (

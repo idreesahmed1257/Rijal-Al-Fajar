@@ -244,6 +244,11 @@ export function WeeklyAttendanceClient({
                         <Badge tone="unmarked">Inactive</Badge>
                       ) : null}
                     </div>
+                    {student.address ? (
+                      <p className="text-xs font-medium text-ink-muted truncate">
+                        {student.address}
+                      </p>
+                    ) : null}
                     <p className="text-xs text-ink-muted mt-0.5">
                       <span className="text-present font-semibold">
                         {student.presentDays}P
@@ -340,10 +345,17 @@ export function WeeklyAttendanceClient({
                   {data.stats.students.map((student) => (
                     <tr key={student.studentId} className="hover:bg-surface-subtle/30">
                       <td className="py-3 pl-4 pr-3 font-medium text-ink">
-                        <div className="flex items-center gap-1.5">
-                          <span>{student.name}</span>
-                          {!student.isActive ? (
-                            <Badge tone="unmarked">Inactive</Badge>
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <span>{student.name}</span>
+                            {!student.isActive ? (
+                              <Badge tone="unmarked">Inactive</Badge>
+                            ) : null}
+                          </div>
+                          {student.address ? (
+                            <p className="text-xs font-normal text-ink-muted">
+                              {student.address}
+                            </p>
                           ) : null}
                         </div>
                       </td>

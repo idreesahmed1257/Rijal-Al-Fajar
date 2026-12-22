@@ -25,6 +25,7 @@ import {
 export interface DailyAttendanceRow {
   studentId: string;
   studentName: string;
+  studentAddress: string;
   studentIsActive: boolean;
   status: AttendanceStatus;
   updatedByName: string | null;
@@ -113,6 +114,7 @@ export async function getDailyAttendance(
     return {
       studentId: id,
       studentName: student.name,
+      studentAddress: student.address ?? "",
       studentIsActive: student.isActive,
       status: record ? record.status : "unmarked",
       updatedByName: record
@@ -307,6 +309,7 @@ export async function getWeeklyAttendance(
   ].map((s) => ({
     id: s._id.toString(),
     name: s.name,
+    address: s.address ?? "",
     isActive: s.isActive,
     createdDateKey: getDateKey(s.createdAt),
     deactivatedDateKey: s.deactivatedAt ? getDateKey(s.deactivatedAt) : null,

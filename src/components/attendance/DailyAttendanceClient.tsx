@@ -422,8 +422,13 @@ export function DailyAttendanceClient({
                         <Badge tone="unmarked">Inactive</Badge>
                       ) : null}
                     </div>
+                    {row.studentAddress ? (
+                      <p className="text-xs font-medium text-ink-muted truncate">
+                        {row.studentAddress}
+                      </p>
+                    ) : null}
                     {canEdit ? (
-                      <p className="text-xs text-ink-muted truncate">
+                      <p className="text-[11px] text-ink-muted/85 truncate">
                         {isSaving
                           ? "Saving…"
                           : row.updatedByName
