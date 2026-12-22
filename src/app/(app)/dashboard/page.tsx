@@ -31,6 +31,7 @@ export default async function DashboardPage() {
   ]);
 
   const { todayDateKey, todayCounts, weekly, recentActivity } = summary;
+  const isAdmin = Boolean(admin);
 
   return (
     <div className="space-y-4">
@@ -103,25 +104,37 @@ export default async function DashboardPage() {
           className="w-full inline-flex items-center justify-center gap-2 min-h-13 px-5 rounded-[var(--radius-control)] bg-brand text-white text-base font-semibold hover:bg-brand-hover active:bg-brand-dark transition-colors shadow-xs"
         >
           <CheckSquare className="h-5 w-5" aria-hidden="true" />
-          <span>Mark Today&apos;s Attendance</span>
+          <span>
+            {isAdmin ? "Mark Today's Attendance" : "View Today's Attendance"}
+          </span>
         </Link>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <Link
-            href="/students/new"
-            className="inline-flex items-center justify-center gap-2 min-h-11 px-3 rounded-[var(--radius-control)] bg-surface border border-line text-sm font-semibold text-ink hover:bg-surface-subtle transition-colors"
-          >
-            <UserPlus className="h-4 w-4 text-brand shrink-0" aria-hidden="true" />
-            <span className="truncate">Add Student</span>
-          </Link>
+        {isAdmin ? (
+          <div className="grid grid-cols-2 gap-2.5">
+            <Link
+              href="/students/new"
+              className="inline-flex items-center justify-center gap-2 min-h-11 px-3 rounded-[var(--radius-control)] bg-surface border border-line text-sm font-semibold text-ink hover:bg-surface-subtle transition-colors"
+            >
+              <UserPlus className="h-4 w-4 text-brand shrink-0" aria-hidden="true" />
+              <span className="truncate">Add Student</span>
+            </Link>
+            <Link
+              href="/weekly"
+              className="inline-flex items-center justify-center gap-2 min-h-11 px-3 rounded-[var(--radius-control)] bg-surface border border-line text-sm font-semibold text-ink hover:bg-surface-subtle transition-colors"
+            >
+              <CalendarDays className="h-4 w-4 text-brand shrink-0" aria-hidden="true" />
+              <span className="truncate">View Weekly Report</span>
+            </Link>
+          </div>
+        ) : (
           <Link
             href="/weekly"
-            className="inline-flex items-center justify-center gap-2 min-h-11 px-3 rounded-[var(--radius-control)] bg-surface border border-line text-sm font-semibold text-ink hover:bg-surface-subtle transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-[var(--radius-control)] bg-surface border border-line text-sm font-semibold text-ink hover:bg-surface-subtle transition-colors"
           >
             <CalendarDays className="h-4 w-4 text-brand shrink-0" aria-hidden="true" />
-            <span className="truncate">View Weekly Report</span>
+            <span>View Weekly Report</span>
           </Link>
-        </div>
+        )}
       </section>
 
       <Card className="space-y-3.5">
@@ -186,7 +199,7 @@ export default async function DashboardPage() {
         </div>
       </Card>
 
-      {recentActivity.length > 0 ? (
+      {isAdmin && recentActivity.length > 0 ? (
         <Card className="space-y-3">
           <h2 className="text-base font-semibold text-ink">Recent Updates</h2>
           <ul className="divide-y divide-line">

@@ -9,7 +9,6 @@ import { handleApiError, jsonOk } from "@/lib/http/responses";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireAdmin();
     const dateParam = request.nextUrl.searchParams.get("date");
     const dateKey = dateParam ? dateKeySchema.parse(dateParam) : undefined;
     const attendance = await getDailyAttendance(dateKey);

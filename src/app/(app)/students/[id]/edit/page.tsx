@@ -1,5 +1,7 @@
 import React from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getCurrentAdmin } from "@/lib/auth/session";
 import { objectIdSchema } from "@/lib/validations/schemas";
 import { getStudentById } from "@/services/student.service";
 import { StudentForm } from "@/components/students/StudentForm";
@@ -12,6 +14,11 @@ interface EditStudentPageProps {
 }
 
 export default async function EditStudentPage({ params }: EditStudentPageProps) {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
+    redirect("/login");
+  }
+
   const { id } = await params;
   const parsed = objectIdSchema.safeParse(id);
 

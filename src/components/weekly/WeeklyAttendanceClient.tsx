@@ -10,6 +10,7 @@ import {
   Minus,
   CalendarDays,
   UserPlus,
+  Share2,
 } from "lucide-react";
 import type { WeeklyAttendanceResponse } from "@/services/attendance.service";
 import {
@@ -18,21 +19,31 @@ import {
   WEEKDAY_SINGLE_LABELS,
 } from "@/lib/dates/timezone";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
+import {
+  renderWeeklyAttendancePng,
+  shareOrDownloadPng,
+} from "@/lib/export/attendance-png";
 import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface WeeklyAttendanceClientProps {
   initialData: WeeklyAttendanceResponse;
+  canEdit: boolean;
 }
 
 export function WeeklyAttendanceClient({
   initialData,
+  canEdit,
 }: WeeklyAttendanceClientProps) {
+  const { showToast } = useToast();
   const [data, setData] = useState<WeeklyAttendanceResponse>(initialData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   async function loadWeek(weekStartKey: string) {
     setLoading(true);
@@ -59,6 +70,25 @@ export function WeeklyAttendanceClient({
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleExportPng() {
+    setExporting(true);
+    try {
+      const blob = await renderWeeklyAttendancePng(data);
+      const outcome = await shareOrDownloadPng(
+        blob,
+        `fajr-weekly-${data.weekStart}.png`,
+        `Fajr Weekly Attendance — ${data.weekRangeLabel}`
+      );
+      if (outcome === "downloaded") {
+        showToast("Weekly attendance PNG downloaded.", "success");
+      }
+    } catch {
+      showToast("Could not export weekly PNG. Please try again.", "error");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -151,15 +181,21 @@ export function WeeklyAttendanceClient({
         <EmptyState
           icon={<CalendarDays className="h-6 w-6" aria-hidden="true" />}
           title="No students to show"
-          description="Add active students to track their Monday through Sunday attendance."
+          description={
+            canEdit
+              ? "Add active students to track their Monday through Sunday attendance."
+              : "No students have been added yet."
+          }
           action={
-            <Link
-              href="/students/new"
-              className="inline-flex items-center justify-center gap-2 min-h-12 px-5 rounded-[var(--radius-control)] bg-brand text-white text-sm font-semibold hover:bg-brand-hover"
-            >
-              <UserPlus className="h-4 w-4" aria-hidden="true" />
-              <span>Add Student</span>
-            </Link>
+            canEdit ? (
+              <Link
+                href="/students/new"
+                className="inline-flex items-center justify-center gap-2 min-h-12 px-5 rounded-[var(--radius-control)] bg-brand text-white text-sm font-semibold hover:bg-brand-hover"
+              >
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                <span>Add Student</span>
+              </Link>
+            ) : undefined
           }
         />
       ) : (
@@ -170,14 +206,29 @@ export function WeeklyAttendanceClient({
                 No attendance has been marked for this week yet.
               </p>
               <p className="text-xs text-ink-muted mt-0.5">
-                Tap any day below to open and record attendance for that date.
+                {canEdit
+                  ? "Tap any day below to open and record attendance for that date."
+                  : "Attendance will appear here once marked by an administrator."}
               </p>
             </Card>
           ) : null}
 
           <div className="flex items-center justify-between gap-2 text-xs text-ink-muted px-0.5">
-            <span>Tap any day to inspect or update attendance.</span>
-            <span className="shrink-0">Mon–Sun</span>
+            <span>
+              {canEdit
+                ? "Tap any day to inspect or update attendance."
+                : "Mon–Sun weekly attendance overview."}
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={exporting}
+              onClick={() => void handleExportPng()}
+              className="shrink-0"
+            >
+              <Share2 className="h-4 w-4 text-brand" aria-hidden="true" />
+              <span>{exporting ? "Exporting…" : "Share PNG"}</span>
+            </Button>
           </div>
 
           <div className="space-y-2.5 md:hidden">

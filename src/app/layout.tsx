@@ -19,6 +19,10 @@ export const metadata: Metadata = {
   description: APP_CONFIG.description,
   applicationName: APP_CONFIG.name,
   manifest: "/manifest.webmanifest",
+  robots: {
+    index: false,
+    follow: false,
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

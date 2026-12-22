@@ -4,6 +4,8 @@ Private, mobile-first web application (installable PWA) for managing daily and w
 
 ## Features
 
+- **Public View-Only Access & Admin-Only Editing**: Anyone with the link (e.g., your WhatsApp group) can view `/dashboard`, `/attendance`, and `/weekly` in read-only mode (with `noindex` set and student home addresses hidden). Signing in as an administrator unlocks attendance marking, student management, and owner-only admin management.
+- **Daily & Weekly PNG Export (WhatsApp Ready)**: One-tap **Share PNG** button on Daily and Weekly screens generates a crisp 1080px summary card (excluding private addresses) and uses Android's native share sheet (or downloads a PNG file on desktop).
 - **Administrator Authentication**: Email/password sign-in with bcrypt password hashing, HTTP-only same-site signed cookies, login rate limiting, and owner-managed administrator accounts (no public self-registration).
 - **Student Management**: Add, edit, deactivate, and reactivate students (name and optional address), with duplicate-name confirmation and historical attendance preservation.
 - **One-Tap Daily Attendance**: Mobile-first Present/Absent segmented controls with immediate saving, optimistic UI with rollback on error, **Mark All Present**, date picker, and last-updated administrator attribution.

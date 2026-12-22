@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ShieldCheck } from "lucide-react";
 import { APP_CONFIG } from "@/config/app";
@@ -189,6 +190,15 @@ export function LoginForm({
                   : "Sign In"}
             </Button>
           </form>
+
+          <div className="pt-1 text-center">
+            <Link
+              href="/dashboard"
+              className="text-xs font-medium text-ink-muted hover:text-brand hover:underline"
+            >
+              View attendance without signing in
+            </Link>
+          </div>
 
           {!ownerExists && webSetupEnabled ? (
             <div className="pt-1 text-center">

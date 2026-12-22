@@ -12,6 +12,8 @@ import {
   Users,
   UserPlus,
   Loader2,
+  Share2,
+  Minus,
 } from "lucide-react";
 import type {
   DailyAttendanceResponse,
@@ -23,6 +25,10 @@ import {
   isValidDateKey,
 } from "@/lib/dates/timezone";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
+import {
+  renderDailyAttendancePng,
+  shareOrDownloadPng,
+} from "@/lib/export/attendance-png";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -33,10 +39,12 @@ import { useToast } from "@/components/ui/ToastProvider";
 
 interface DailyAttendanceClientProps {
   initialData: DailyAttendanceResponse;
+  canEdit: boolean;
 }
 
 export function DailyAttendanceClient({
   initialData,
+  canEdit,
 }: DailyAttendanceClientProps) {
   const { showToast } = useToast();
   const [data, setData] = useState<DailyAttendanceResponse>(initialData);
@@ -48,6 +56,7 @@ export function DailyAttendanceClient({
   const inFlightRef = useRef<Set<string>>(new Set());
   const [confirmBulkOpen, setConfirmBulkOpen] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const activeRows = useMemo(
     () => data.rows.filter((row) => row.studentIsActive),
@@ -106,6 +115,7 @@ export function DailyAttendanceClient({
     row: DailyAttendanceRow,
     nextStatus: "present" | "absent"
   ) {
+    if (!canEdit) return;
     if (row.status === nextStatus) {
       return;
     }
@@ -179,6 +189,7 @@ export function DailyAttendanceClient({
   }
 
   async function handleBulkMarkPresent() {
+    if (!canEdit) return;
     setBulkSaving(true);
     try {
       await apiRequest<{ updatedCount: number; dateKey: string }>(
@@ -200,6 +211,28 @@ export function DailyAttendanceClient({
       );
     } finally {
       setBulkSaving(false);
+    }
+  }
+
+  async function handleExportPng() {
+    setExporting(true);
+    try {
+      const blob = await renderDailyAttendancePng({
+        ...data,
+        counts: liveCounts,
+      });
+      const outcome = await shareOrDownloadPng(
+        blob,
+        `fajr-attendance-${data.dateKey}.png`,
+        `Fajr Attendance — ${formatDateKeyLong(data.dateKey)}`
+      );
+      if (outcome === "downloaded") {
+        showToast("Daily attendance PNG downloaded.", "success");
+      }
+    } catch {
+      showToast("Could not export PNG. Please try again.", "error");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -314,36 +347,57 @@ export function DailyAttendanceClient({
         <EmptyState
           icon={<Users className="h-6 w-6" aria-hidden="true" />}
           title="No active students yet"
-          description="Add students first so you can mark daily Fajr attendance."
+          description={
+            canEdit
+              ? "Add students first so you can mark daily Fajr attendance."
+              : "No students have been added yet."
+          }
           action={
-            <Link
-              href="/students/new"
-              className="inline-flex items-center justify-center gap-2 min-h-12 px-5 rounded-[var(--radius-control)] bg-brand text-white text-sm font-semibold hover:bg-brand-hover"
-            >
-              <UserPlus className="h-4 w-4" aria-hidden="true" />
-              <span>Add Student</span>
-            </Link>
+            canEdit ? (
+              <Link
+                href="/students/new"
+                className="inline-flex items-center justify-center gap-2 min-h-12 px-5 rounded-[var(--radius-control)] bg-brand text-white text-sm font-semibold hover:bg-brand-hover"
+              >
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                <span>Add Student</span>
+              </Link>
+            ) : undefined
           }
         />
       ) : (
         <>
-          {activeRows.length > 0 ? (
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-ink-muted">
-                Tap Present or Absent to save immediately.
-              </p>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs text-ink-muted">
+              {canEdit
+                ? "Tap Present or Absent to save immediately."
+                : "View-only mode · Sign in as admin to edit."}
+            </p>
+            <div className="flex items-center gap-2 ml-auto">
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={allActivePresent || bulkSaving}
-                onClick={() => setConfirmBulkOpen(true)}
-                className="shrink-0"
+                disabled={exporting}
+                onClick={() => void handleExportPng()}
               >
-                <CheckCheck className="h-4 w-4 text-present" aria-hidden="true" />
-                <span>Mark All Present</span>
+                <Share2 className="h-4 w-4 text-brand" aria-hidden="true" />
+                <span>{exporting ? "Exporting…" : "Share PNG"}</span>
               </Button>
+              {canEdit && activeRows.length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={allActivePresent || bulkSaving}
+                  onClick={() => setConfirmBulkOpen(true)}
+                >
+                  <CheckCheck
+                    className="h-4 w-4 text-present"
+                    aria-hidden="true"
+                  />
+                  <span>Mark All Present</span>
+                </Button>
+              ) : null}
             </div>
-          ) : null}
+          </div>
 
           <div className="space-y-2">
             {data.rows.map((row) => {
@@ -368,49 +422,79 @@ export function DailyAttendanceClient({
                         <Badge tone="unmarked">Inactive</Badge>
                       ) : null}
                     </div>
-                    <p className="text-xs text-ink-muted truncate">
-                      {isSaving
-                        ? "Saving…"
-                        : row.updatedByName
-                          ? `Updated by ${row.updatedByName}`
-                          : "Unmarked"}
-                    </p>
+                    {canEdit ? (
+                      <p className="text-xs text-ink-muted truncate">
+                        {isSaving
+                          ? "Saving…"
+                          : row.updatedByName
+                            ? `Updated by ${row.updatedByName}`
+                            : "Unmarked"}
+                      </p>
+                    ) : null}
                   </div>
 
-                  <div
-                    role="group"
-                    aria-label={`Attendance for ${row.studentName}`}
-                    className="inline-flex items-center rounded-[var(--radius-control)] border border-line bg-surface-subtle p-0.5 shrink-0"
-                  >
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      aria-pressed={isPresent}
-                      onClick={() => void handleMarkStatus(row, "present")}
-                      className={`inline-flex items-center justify-center gap-1 min-h-11 min-w-[78px] px-2.5 rounded-[8px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+                  {canEdit ? (
+                    <div
+                      role="group"
+                      aria-label={`Attendance for ${row.studentName}`}
+                      className="inline-flex items-center rounded-[var(--radius-control)] border border-line bg-surface-subtle p-0.5 shrink-0"
+                    >
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        aria-pressed={isPresent}
+                        onClick={() => void handleMarkStatus(row, "present")}
+                        className={`inline-flex items-center justify-center gap-1 min-h-11 min-w-[78px] px-2.5 rounded-[8px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+                          isPresent
+                            ? "bg-present text-white shadow-xs"
+                            : "text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Present</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        aria-pressed={isAbsent}
+                        onClick={() => void handleMarkStatus(row, "absent")}
+                        className={`inline-flex items-center justify-center gap-1 min-h-11 min-w-[74px] px-2.5 rounded-[8px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+                          isAbsent
+                            ? "bg-absent text-white shadow-xs"
+                            : "text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Absent</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <Badge
+                      tone={
                         isPresent
-                          ? "bg-present text-white shadow-xs"
-                          : "text-ink-muted hover:text-ink"
-                      }`}
+                          ? "present"
+                          : isAbsent
+                            ? "absent"
+                            : "unmarked"
+                      }
+                      className="py-1.5 px-3 text-xs shrink-0"
                     >
-                      <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Present</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      aria-pressed={isAbsent}
-                      onClick={() => void handleMarkStatus(row, "absent")}
-                      className={`inline-flex items-center justify-center gap-1 min-h-11 min-w-[74px] px-2.5 rounded-[8px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
-                        isAbsent
-                          ? "bg-absent text-white shadow-xs"
-                          : "text-ink-muted hover:text-ink"
-                      }`}
-                    >
-                      <X className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Absent</span>
-                    </button>
-                  </div>
+                      {isPresent ? (
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : isAbsent ? (
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>
+                        {isPresent
+                          ? "Present"
+                          : isAbsent
+                            ? "Absent"
+                            : "Unmarked"}
+                      </span>
+                    </Badge>
+                  )}
                 </Card>
               );
             })}
@@ -418,15 +502,17 @@ export function DailyAttendanceClient({
         </>
       )}
 
-      <ConfirmDialog
-        open={confirmBulkOpen}
-        title="Mark all active students Present?"
-        description={`This will set Present for all ${activeRows.length} active student(s) on ${formatDateKeyLong(data.dateKey)}. You can still tap any individual student to change them to Absent afterward.`}
-        confirmLabel="Mark All Present"
-        loading={bulkSaving}
-        onConfirm={() => void handleBulkMarkPresent()}
-        onCancel={() => setConfirmBulkOpen(false)}
-      />
+      {canEdit ? (
+        <ConfirmDialog
+          open={confirmBulkOpen}
+          title="Mark all active students Present?"
+          description={`This will set Present for all ${activeRows.length} active student(s) on ${formatDateKeyLong(data.dateKey)}. You can still tap any individual student to change them to Absent afterward.`}
+          confirmLabel="Mark All Present"
+          loading={bulkSaving}
+          onConfirm={() => void handleBulkMarkPresent()}
+          onCancel={() => setConfirmBulkOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }
