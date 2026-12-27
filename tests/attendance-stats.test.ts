@@ -1,109 +1,131 @@
 import { describe, it, expect } from "vitest";
 import {
+  applyAbsentByDefault,
   calculateAttendancePercentage,
   calculateDailyCounts,
   calculateWeeklyStats,
+  type DayRow,
 } from "@/services/attendance-stats";
 import { getWeekDateKeys } from "@/lib/dates/timezone";
 
-describe("Attendance statistics calculations", () => {
-  it("calculates daily counts accurately without exceeding total", () => {
-    const activeIds = ["s1", "s2", "s3", "s4"];
-    const records = new Map<string, "present" | "absent">([
-      ["s1", "present"],
-      ["s2", "absent"],
-      ["s5", "present"],
-    ]);
+const row = (overrides: Partial<DayRow> = {}): DayRow => ({
+  studentIsActive: true,
+  status: "unmarked",
+  isRecorded: false,
+  hasJoined: true,
+  ...overrides,
+});
 
-    expect(calculateDailyCounts(activeIds, records)).toEqual({
-      total: 4,
+describe("Attendance statistics calculations", () => {
+  it("makes everyone else absent once one student is marked", () => {
+    const rows = applyAbsentByDefault([
+      row({ status: "present", isRecorded: true }),
+      row(),
+      row({ hasJoined: false }),
+    ]);
+    expect(rows.map((r) => r.status)).toEqual(["present", "absent", "unmarked"]);
+    expect(calculateDailyCounts(rows)).toEqual({
+      total: 3,
       present: 1,
       absent: 1,
-      unmarked: 2,
     });
   });
 
-  it("returns null percentage when no days are marked and excludes unmarked days", () => {
+  it("leaves a day alone when nobody was marked, and undoes the default", () => {
+    const taken = applyAbsentByDefault([
+      row({ status: "present", isRecorded: true }),
+      row(),
+    ]);
+    const undone = applyAbsentByDefault([row(), taken[1]!]);
+    expect(undone.map((r) => r.status)).toEqual(["unmarked", "unmarked"]);
+  });
+
+  it("does not count inactive students in the daily totals", () => {
+    expect(
+      calculateDailyCounts([
+        row({ status: "present", isRecorded: true }),
+        row({ status: "present", isRecorded: true, studentIsActive: false }),
+      ])
+    ).toEqual({ total: 1, present: 1, absent: 0 });
+  });
+
+  it("returns null percentage when there is nothing to count", () => {
     expect(calculateAttendancePercentage(0, 0)).toBeNull();
     expect(calculateAttendancePercentage(3, 1)).toBe(75);
     expect(calculateAttendancePercentage(2, 1)).toBe(67);
     expect(calculateAttendancePercentage(0, 3)).toBe(0);
   });
 
-  it("does not count future dates as unmarked in the current week", () => {
-    const weekDateKeys = getWeekDateKeys("2026-12-21");
-    const todayDateKey = "2026-12-23";
-
+  it("counts absences only on taken days since the student joined", () => {
     const result = calculateWeeklyStats({
       students: [
         {
           id: "s1",
           name: "Ahmad",
           isActive: true,
-          createdDateKey: "2026-12-01",
+          joinedDateKey: "2026-12-01",
           deactivatedDateKey: null,
         },
         {
           id: "s2",
           name: "Hamza",
           isActive: true,
-          createdDateKey: "2026-12-22",
+          joinedDateKey: "2026-12-22",
           deactivatedDateKey: null,
         },
       ],
       records: [
         { studentId: "s1", dateKey: "2026-12-21", status: "present" },
-        { studentId: "s1", dateKey: "2026-12-22", status: "absent" },
         { studentId: "s2", dateKey: "2026-12-22", status: "present" },
       ],
-      weekDateKeys,
-      todayDateKey,
+      weekDateKeys: getWeekDateKeys("2026-12-21"),
+      todayDateKey: "2026-12-23",
     });
 
-    const ahmad = result.students[0]!;
-    const hamza = result.students[1]!;
-
-    expect(ahmad.presentDays).toBe(1);
-    expect(ahmad.absentDays).toBe(1);
-    expect(ahmad.unmarkedDays).toBe(1);
-    expect(ahmad.attendancePercentage).toBe(50);
-
-    expect(hamza.presentDays).toBe(1);
-    expect(hamza.absentDays).toBe(0);
-    expect(hamza.unmarkedDays).toBe(1);
-    expect(hamza.attendancePercentage).toBe(100);
-
-    expect(result.totalPresent).toBe(2);
-    expect(result.totalAbsent).toBe(1);
-    expect(result.totalUnmarked).toBe(2);
-    expect(result.groupPercentage).toBe(67);
+    // 21st: Hamza had not joined. 22nd: Ahmad missed it. 23rd: not taken.
+    const byId = (id: string) =>
+      result.students.find((student) => student.studentId === id);
+    expect(byId("s1")).toMatchObject({
+      presentDays: 1,
+      absentDays: 1,
+      attendancePercentage: 50,
+    });
+    expect(byId("s2")).toMatchObject({
+      presentDays: 1,
+      absentDays: 0,
+      attendancePercentage: 100,
+    });
+    expect(result).toMatchObject({
+      totalPresent: 2,
+      totalAbsent: 1,
+      groupPercentage: 67,
+    });
   });
 
-  it("respects deactivation date when computing past-week unmarked days", () => {
-    const weekDateKeys = getWeekDateKeys("2026-12-14");
-    const todayDateKey = "2026-12-22";
-
+  it("stops counting absences after a student is deactivated", () => {
+    const student = { name: "x", isActive: true, joinedDateKey: "2026-12-01" };
     const result = calculateWeeklyStats({
       students: [
         {
+          ...student,
           id: "s1",
-          name: "Yusuf",
           isActive: false,
-          createdDateKey: "2026-12-01",
-          deactivatedDateKey: "2026-12-16",
+          deactivatedDateKey: "2026-12-15",
         },
+        { ...student, id: "s2", deactivatedDateKey: null },
       ],
-      records: [
-        { studentId: "s1", dateKey: "2026-12-14", status: "present" },
-      ],
-      weekDateKeys,
-      todayDateKey,
+      records: ["2026-12-14", "2026-12-15", "2026-12-16"].map((dateKey) => ({
+        studentId: "s2",
+        dateKey,
+        status: "present" as const,
+      })),
+      weekDateKeys: getWeekDateKeys("2026-12-14"),
+      todayDateKey: "2026-12-22",
     });
-
-    const yusuf = result.students[0]!;
-    expect(yusuf.presentDays).toBe(1);
-    expect(yusuf.absentDays).toBe(0);
-    expect(yusuf.unmarkedDays).toBe(2);
-    expect(yusuf.attendancePercentage).toBe(100);
+    // The regular student is listed first.
+    expect(result.students.map((s) => [s.studentId, s.absentDays])).toEqual([
+      ["s2", 0],
+      ["s1", 2],
+    ]);
   });
 });

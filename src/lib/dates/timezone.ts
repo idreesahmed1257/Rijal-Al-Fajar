@@ -159,3 +159,36 @@ export function formatWeekRange(weekStartKey: string): string {
   }
   return `${formatDateKeyShort(startKey)}, ${start.year} – ${formatDateKeyShort(endKey)}, ${end.year}`;
 }
+
+/** Month keys are "YYYY-MM". */
+export function isValidMonthKey(value: string): boolean {
+  return /^\d{4}-\d{2}$/.test(value) && isValidDateKey(`${value}-01`);
+}
+
+export function getMonthKey(dateKey: string): string {
+  return dateKey.slice(0, 7);
+}
+
+export function addMonthsToMonthKey(monthKey: string, delta: number): string {
+  const { year, month } = parseDateKey(`${monthKey}-01`);
+  return getMonthKey(
+    formatUtcDateToKey(new Date(Date.UTC(year, month - 1 + delta, 1)))
+  );
+}
+
+export function getMonthDateKeys(monthKey: string): string[] {
+  const { year, month } = parseDateKey(`${monthKey}-01`);
+  const dayCount = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return Array.from({ length: dayCount }, (_, index) =>
+    addDaysToDateKey(`${monthKey}-01`, index)
+  );
+}
+
+export function formatMonth(monthKey: string): string {
+  const { year, month } = parseDateKey(`${monthKey}-01`);
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(Date.UTC(year, month - 1, 1, 12)));
+}

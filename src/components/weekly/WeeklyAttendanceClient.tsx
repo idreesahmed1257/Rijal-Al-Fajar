@@ -23,6 +23,7 @@ import {
   renderWeeklyAttendancePng,
   shareOrDownloadPng,
 } from "@/lib/export/attendance-png";
+import { ReportTabs } from "@/components/navigation/ReportTabs";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -97,6 +98,8 @@ export function WeeklyAttendanceClient({
 
   return (
     <div className="space-y-4">
+      <ReportTabs />
+
       <Card className="p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <button
@@ -139,7 +142,7 @@ export function WeeklyAttendanceClient({
           </button>
         </div>
 
-        <div className="grid grid-cols-4 gap-2 pt-2 border-t border-line text-center">
+        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-line text-center">
           <div>
             <p className="text-lg font-bold text-brand tabular-nums">
               {data.stats.groupPercentage !== null
@@ -159,12 +162,6 @@ export function WeeklyAttendanceClient({
               {data.stats.totalAbsent}
             </p>
             <p className="text-[11px] text-ink-muted">Absent</p>
-          </div>
-          <div>
-            <p className="text-lg font-bold text-unmarked tabular-nums">
-              {data.stats.totalUnmarked}
-            </p>
-            <p className="text-[11px] text-ink-muted">Unmarked</p>
           </div>
         </div>
       </Card>
@@ -256,10 +253,6 @@ export function WeeklyAttendanceClient({
                       ·{" "}
                       <span className="text-absent font-semibold">
                         {student.absentDays}A
-                      </span>{" "}
-                      ·{" "}
-                      <span className="text-unmarked">
-                        {student.unmarkedDays}U
                       </span>
                     </p>
                   </div>
@@ -282,7 +275,7 @@ export function WeeklyAttendanceClient({
                           ? "Absent"
                           : cell.isFuture
                             ? "Upcoming"
-                            : "Unmarked";
+                            : "Not taken";
                     return (
                       <Link
                         key={cell.dateKey}
@@ -337,7 +330,7 @@ export function WeeklyAttendanceClient({
                         </Link>
                       </th>
                     ))}
-                    <th className="py-3 px-2 text-center">P / A / U</th>
+                    <th className="py-3 px-2 text-center">P / A</th>
                     <th className="py-3 pl-2 pr-4 text-right">Rate</th>
                   </tr>
                 </thead>
@@ -363,7 +356,7 @@ export function WeeklyAttendanceClient({
                         <td key={cell.dateKey} className="py-2 px-1.5 text-center">
                           <Link
                             href={`/attendance?date=${cell.dateKey}`}
-                            aria-label={`${student.name}, ${WEEKDAY_SHORT_LABELS[index]}: ${cell.status}`}
+                            aria-label={`${student.name}, ${WEEKDAY_SHORT_LABELS[index]}: ${cell.status === "unmarked" ? "not taken" : cell.status}`}
                             className={`inline-flex items-center justify-center h-9 w-9 rounded-lg border transition-colors ${
                               cell.status === "present"
                                 ? "bg-present-soft border-present/30 text-present"
@@ -391,10 +384,6 @@ export function WeeklyAttendanceClient({
                         {" / "}
                         <span className="text-absent font-semibold">
                           {student.absentDays}
-                        </span>
-                        {" / "}
-                        <span className="text-unmarked">
-                          {student.unmarkedDays}
                         </span>
                       </td>
                       <td className="py-3 pl-2 pr-4 text-right font-bold text-ink tabular-nums">

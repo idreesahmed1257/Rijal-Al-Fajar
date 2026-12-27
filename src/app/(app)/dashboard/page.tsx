@@ -6,7 +6,6 @@ import {
   CalendarDays,
   Check,
   X,
-  Clock,
   Users,
   ArrowRight,
 } from "lucide-react";
@@ -32,6 +31,7 @@ export default async function DashboardPage() {
 
   const { todayDateKey, todayCounts, weekly, recentActivity } = summary;
   const isAdmin = Boolean(admin);
+  const isTodayTaken = todayCounts.present + todayCounts.absent > 0;
 
   return (
     <div className="space-y-4">
@@ -55,12 +55,12 @@ export default async function DashboardPage() {
 
       <section
         aria-label="Today's attendance summary"
-        className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+        className="grid grid-cols-3 gap-2.5"
       >
         <Card className="p-3.5 space-y-1">
           <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-xs font-medium">Active Students</span>
-            <Users className="h-4 w-4 text-brand" aria-hidden="true" />
+            <span className="text-xs font-medium">Students</span>
+            <Users className="hidden sm:block h-4 w-4 text-brand" aria-hidden="true" />
           </div>
           <p className="text-2xl font-bold text-ink tabular-nums">
             {todayCounts.total}
@@ -69,31 +69,21 @@ export default async function DashboardPage() {
 
         <Card className="p-3.5 space-y-1">
           <div className="flex items-center justify-between text-present">
-            <span className="text-xs font-medium">Present Today</span>
+            <span className="text-xs font-medium">Present</span>
             <Check className="h-4 w-4" aria-hidden="true" />
           </div>
           <p className="text-2xl font-bold text-present tabular-nums">
-            {todayCounts.present}
+            {isTodayTaken ? todayCounts.present : "—"}
           </p>
         </Card>
 
         <Card className="p-3.5 space-y-1">
           <div className="flex items-center justify-between text-absent">
-            <span className="text-xs font-medium">Absent Today</span>
+            <span className="text-xs font-medium">Absent</span>
             <X className="h-4 w-4" aria-hidden="true" />
           </div>
           <p className="text-2xl font-bold text-absent tabular-nums">
-            {todayCounts.absent}
-          </p>
-        </Card>
-
-        <Card className="p-3.5 space-y-1">
-          <div className="flex items-center justify-between text-unmarked">
-            <span className="text-xs font-medium">Unmarked Today</span>
-            <Clock className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <p className="text-2xl font-bold text-unmarked tabular-nums">
-            {todayCounts.unmarked}
+            {isTodayTaken ? todayCounts.absent : "—"}
           </p>
         </Card>
       </section>
@@ -119,20 +109,20 @@ export default async function DashboardPage() {
               <span className="truncate">Add Student</span>
             </Link>
             <Link
-              href="/weekly"
+              href="/monthly"
               className="inline-flex items-center justify-center gap-2 min-h-11 px-3 rounded-[var(--radius-control)] bg-surface border border-line text-sm font-semibold text-ink hover:bg-surface-subtle transition-colors"
             >
               <CalendarDays className="h-4 w-4 text-brand shrink-0" aria-hidden="true" />
-              <span className="truncate">View Weekly Report</span>
+              <span className="truncate">Reports</span>
             </Link>
           </div>
         ) : (
           <Link
-            href="/weekly"
+            href="/monthly"
             className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-[var(--radius-control)] bg-surface border border-line text-sm font-semibold text-ink hover:bg-surface-subtle transition-colors"
           >
             <CalendarDays className="h-4 w-4 text-brand shrink-0" aria-hidden="true" />
-            <span>View Weekly Report</span>
+            <span>View Reports</span>
           </Link>
         )}
       </section>
@@ -149,7 +139,7 @@ export default async function DashboardPage() {
                 ? `${weekly.stats.groupPercentage}%`
                 : "—"}
             </p>
-            <p className="text-[11px] text-ink-muted mt-0.5">Marked rate</p>
+            <p className="text-[11px] text-ink-muted mt-0.5">Attendance</p>
           </div>
         </div>
 
@@ -187,7 +177,7 @@ export default async function DashboardPage() {
         <div className="flex items-center justify-between pt-1 border-t border-line text-xs text-ink-muted">
           <span>
             {weekly.stats.totalPresent} present · {weekly.stats.totalAbsent}{" "}
-            absent · {weekly.stats.totalUnmarked} unmarked
+            absent
           </span>
           <Link
             href="/weekly"

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isValidDateKey } from "@/lib/dates/timezone";
+import { isValidDateKey, isValidMonthKey } from "@/lib/dates/timezone";
 
 export const objectIdSchema = z
   .string()
@@ -8,6 +8,10 @@ export const objectIdSchema = z
 export const dateKeySchema = z
   .string()
   .refine(isValidDateKey, "Date must be a valid YYYY-MM-DD value.");
+
+export const monthKeySchema = z
+  .string()
+  .refine(isValidMonthKey, "Month must be a valid YYYY-MM value.");
 
 export const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -54,6 +58,7 @@ export const createStudentSchema = z.object({
     .optional()
     .default(""),
   allowDuplicate: z.boolean().optional().default(false),
+  markPresentOn: dateKeySchema.optional(),
 });
 
 export const updateStudentSchema = z.object({
@@ -77,6 +82,10 @@ export const markAttendanceSchema = z.object({
 });
 
 export const bulkPresentSchema = z.object({
+  dateKey: dateKeySchema,
+});
+
+export const clearDaySchema = z.object({
   dateKey: dateKeySchema,
 });
 

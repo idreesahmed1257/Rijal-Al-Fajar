@@ -1,7 +1,12 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Check,
   X,
@@ -14,21 +19,28 @@ import {
   Loader2,
   Share2,
   Minus,
+  Eraser,
 } from "lucide-react";
 import type {
   DailyAttendanceResponse,
   DailyAttendanceRow,
 } from "@/services/attendance.service";
 import {
+  applyAbsentByDefault,
+  calculateDailyCounts,
+} from "@/services/attendance-stats";
+import {
   addDaysToDateKey,
   formatDateKeyLong,
   isValidDateKey,
 } from "@/lib/dates/timezone";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
+import { normalizeName } from "@/lib/utils/normalize";
 import {
   renderDailyAttendancePng,
   shareOrDownloadPng,
 } from "@/lib/export/attendance-png";
+import { AddStudentSheet } from "@/components/attendance/AddStudentSheet";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -40,6 +52,21 @@ import { useToast } from "@/components/ui/ToastProvider";
 interface DailyAttendanceClientProps {
   initialData: DailyAttendanceResponse;
   canEdit: boolean;
+}
+
+const REFRESH_INTERVAL_MS = 10_000;
+
+/** Same order as the server: active students first, then by name. */
+function compareRows(a: DailyAttendanceRow, b: DailyAttendanceRow): number {
+  if (a.studentIsActive !== b.studentIsActive) {
+    return a.studentIsActive ? -1 : 1;
+  }
+  if (a.recentPresentDays !== b.recentPresentDays) {
+    return b.recentPresentDays - a.recentPresentDays;
+  }
+  const nameA = normalizeName(a.studentName);
+  const nameB = normalizeName(b.studentName);
+  return nameA === nameB ? 0 : nameA < nameB ? -1 : 1;
 }
 
 export function DailyAttendanceClient({
@@ -54,42 +81,96 @@ export function DailyAttendanceClient({
     () => new Set()
   );
   const inFlightRef = useRef<Set<string>>(new Set());
+  const localChangeRef = useRef(0);
   const [confirmBulkOpen, setConfirmBulkOpen] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const closeAdd = useCallback(() => setAddOpen(false), []);
 
   const activeRows = useMemo(
     () => data.rows.filter((row) => row.studentIsActive),
     [data.rows]
   );
 
-  const liveCounts = useMemo(() => {
-    const total = activeRows.length;
-    let present = 0;
-    let absent = 0;
-    for (const row of activeRows) {
-      if (row.status === "present") present += 1;
-      else if (row.status === "absent") absent += 1;
-    }
-    return {
-      total,
-      present,
-      absent,
-      unmarked: Math.max(0, total - present - absent),
-    };
-  }, [activeRows]);
+  const liveCounts = useMemo(() => calculateDailyCounts(data.rows), [data.rows]);
+  const isTaken = data.rows.some((row) => row.isRecorded);
+  const canMark = canEdit && data.dateKey <= data.todayDateKey;
 
   const allActivePresent =
     activeRows.length > 0 && liveCounts.present === activeRows.length;
 
+  // Several admins mark at once, and an installed app can stay open overnight.
+  // Keep the open sheet current: pick up other admins' marks, and move to the
+  // new day so marks are not saved against yesterday.
+  const { isToday, dateKey: shownDateKey } = data;
+  useEffect(() => {
+    async function refresh() {
+      if (document.visibilityState !== "visible") return;
+      if (inFlightRef.current.size > 0) return;
+      const version = localChangeRef.current;
+      try {
+        const latest = await apiRequest<DailyAttendanceResponse>(
+          isToday ? "/api/attendance" : `/api/attendance?date=${shownDateKey}`
+        );
+        // Something changed here meanwhile, so this response may be outdated.
+        if (version !== localChangeRef.current) return;
+        setData((prev) => (prev.dateKey === shownDateKey ? latest : prev));
+        if (latest.dateKey !== shownDateKey) {
+          setAddOpen(false);
+          setConfirmBulkOpen(false);
+          setConfirmClearOpen(false);
+        }
+      } catch {
+        // Offline: keep the current sheet, saving reports its own errors.
+      }
+    }
+    document.addEventListener("visibilitychange", refresh);
+    const timer = canEdit
+      ? window.setInterval(refresh, REFRESH_INTERVAL_MS)
+      : undefined;
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(timer);
+    };
+  }, [canEdit, isToday, shownDateKey]);
+
+  function handleStudentMarkedPresent(row: DailyAttendanceRow, dateKey: string) {
+    localChangeRef.current += 1;
+    setData((prev) =>
+      prev.dateKey === dateKey
+        ? {
+            ...prev,
+            rows: applyAbsentByDefault(
+              [
+                ...prev.rows.filter((r) => r.studentId !== row.studentId),
+                {
+                  ...row,
+                  recentPresentDays:
+                    prev.rows.find((r) => r.studentId === row.studentId)
+                      ?.recentPresentDays ?? 0,
+                },
+              ].sort(compareRows)
+            ),
+          }
+        : prev
+    );
+    setAddOpen(false);
+    showToast(`${row.studentName} marked Present.`, "success");
+  }
+
   async function loadDate(targetDateKey: string) {
     if (!isValidDateKey(targetDateKey)) return;
+    localChangeRef.current += 1;
     setLoadingDate(true);
     setLoadError(null);
     try {
       const next = await apiRequest<DailyAttendanceResponse>(
         `/api/attendance?date=${encodeURIComponent(targetDateKey)}`
       );
+      localChangeRef.current += 1;
       setData(next);
       if (typeof window !== "undefined") {
         const url = new URL(window.location.href);
@@ -115,7 +196,7 @@ export function DailyAttendanceClient({
     row: DailyAttendanceRow,
     nextStatus: "present" | "absent"
   ) {
-    if (!canEdit) return;
+    if (!canMark) return;
     if (row.status === nextStatus) {
       return;
     }
@@ -124,15 +205,29 @@ export function DailyAttendanceClient({
     }
 
     inFlightRef.current.add(row.studentId);
+    localChangeRef.current += 1;
     setSavingStudentIds((prev) => new Set(prev).add(row.studentId));
 
     const previousRow = { ...row };
-    setData((prev) => ({
-      ...prev,
-      rows: prev.rows.map((r) =>
-        r.studentId === row.studentId ? { ...r, status: nextStatus } : r
-      ),
-    }));
+    const markedDateKey = data.dateKey;
+    // The admin may switch dates while a save is in flight; never write this
+    // date's result onto another date's sheet.
+    const updateRow = (
+      update: (current: DailyAttendanceRow) => DailyAttendanceRow
+    ) =>
+      setData((prev) =>
+        prev.dateKey === markedDateKey
+          ? {
+              ...prev,
+              rows: applyAbsentByDefault(
+                prev.rows.map((r) =>
+                  r.studentId === row.studentId ? update(r) : r
+                )
+              ),
+            }
+          : prev
+      );
+    updateRow((r) => ({ ...r, status: nextStatus, isRecorded: true }));
 
     try {
       const result = await apiRequest<{
@@ -147,31 +242,19 @@ export function DailyAttendanceClient({
         method: "PUT",
         body: JSON.stringify({
           studentId: row.studentId,
-          dateKey: data.dateKey,
+          dateKey: markedDateKey,
           status: nextStatus,
         }),
       });
 
-      setData((prev) => ({
-        ...prev,
-        rows: prev.rows.map((r) =>
-          r.studentId === row.studentId
-            ? {
-                ...r,
-                status: result.record.status,
-                updatedByName: result.record.updatedByName,
-                updatedAt: result.record.updatedAt,
-              }
-            : r
-        ),
+      updateRow((r) => ({
+        ...r,
+        status: result.record.status,
+        updatedByName: result.record.updatedByName,
+        updatedAt: result.record.updatedAt,
       }));
     } catch (err) {
-      setData((prev) => ({
-        ...prev,
-        rows: prev.rows.map((r) =>
-          r.studentId === row.studentId ? previousRow : r
-        ),
-      }));
+      updateRow(() => previousRow);
       showToast(
         err instanceof ClientApiError
           ? err.message
@@ -180,6 +263,7 @@ export function DailyAttendanceClient({
       );
     } finally {
       inFlightRef.current.delete(row.studentId);
+      localChangeRef.current += 1;
       setSavingStudentIds((prev) => {
         const next = new Set(prev);
         next.delete(row.studentId);
@@ -211,6 +295,28 @@ export function DailyAttendanceClient({
       );
     } finally {
       setBulkSaving(false);
+    }
+  }
+
+  async function handleClearDay() {
+    setClearing(true);
+    try {
+      await apiRequest("/api/attendance", {
+        method: "DELETE",
+        body: JSON.stringify({ dateKey: data.dateKey }),
+      });
+      setConfirmClearOpen(false);
+      await loadDate(data.dateKey);
+      showToast("Attendance cleared for this day.", "success");
+    } catch (err) {
+      showToast(
+        err instanceof ClientApiError
+          ? err.message
+          : "Could not clear this day.",
+        "error"
+      );
+    } finally {
+      setClearing(false);
     }
   }
 
@@ -271,6 +377,7 @@ export function DailyAttendanceClient({
                   type="date"
                   aria-label="Select attendance date"
                   value={data.dateKey}
+                  max={data.todayDateKey}
                   onChange={(e) => {
                     if (e.target.value) {
                       void loadDate(e.target.value);
@@ -294,9 +401,9 @@ export function DailyAttendanceClient({
           <button
             type="button"
             onClick={() => void loadDate(addDaysToDateKey(data.dateKey, 1))}
-            disabled={loadingDate}
+            disabled={loadingDate || data.dateKey >= data.todayDateKey}
             aria-label="Next day"
-            className="inline-flex items-center justify-center h-11 w-11 rounded-[var(--radius-control)] border border-line bg-surface text-ink hover:bg-surface-subtle cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center h-11 w-11 rounded-[var(--radius-control)] border border-line bg-surface text-ink hover:bg-surface-subtle cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <ChevronRight className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -313,21 +420,32 @@ export function DailyAttendanceClient({
               <X className="h-3.5 w-3.5" aria-hidden="true" />
               {liveCounts.absent} Absent
             </span>
-            <span className="text-line">·</span>
-            <span className="font-medium text-unmarked">
-              {liveCounts.unmarked} Unmarked
-            </span>
           </div>
 
-          {isAnySaving ? (
-            <span
-              className="inline-flex items-center gap-1 text-brand font-medium shrink-0"
-              aria-live="polite"
-            >
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              Saving…
-            </span>
-          ) : null}
+          <div className="flex items-center gap-2 shrink-0">
+            {isAnySaving ? (
+              <span
+                className="inline-flex items-center text-brand"
+                role="status"
+              >
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+                <span className="sr-only">Saving…</span>
+              </span>
+            ) : null}
+            {canEdit ? (
+              <Button
+                size="sm"
+                disabled={loadingDate || Boolean(loadError) || !canMark}
+                onClick={() => setAddOpen(true)}
+              >
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                <span>Add Student</span>
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -354,13 +472,10 @@ export function DailyAttendanceClient({
           }
           action={
             canEdit ? (
-              <Link
-                href="/students/new"
-                className="inline-flex items-center justify-center gap-2 min-h-12 px-5 rounded-[var(--radius-control)] bg-brand text-white text-sm font-semibold hover:bg-brand-hover"
-              >
+              <Button onClick={() => setAddOpen(true)}>
                 <UserPlus className="h-4 w-4" aria-hidden="true" />
-                <span>Add Student</span>
-              </Link>
+                <span>Add First Student</span>
+              </Button>
             ) : undefined
           }
         />
@@ -368,9 +483,15 @@ export function DailyAttendanceClient({
         <>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <p className="text-xs text-ink-muted">
-              {canEdit
-                ? "Tap Present or Absent to save immediately."
-                : "View-only mode · Sign in as admin to edit."}
+              {!canEdit
+                ? isTaken
+                  ? "View-only mode · Sign in as admin to edit."
+                  : "Attendance has not been taken for this day."
+                : !canMark
+                  ? "This day has not come yet, so it cannot be marked."
+                  : isTaken
+                    ? "Everyone not marked Present is Absent. Tap to change."
+                    : "Not taken yet. Once you mark one student, the rest count as Absent."}
             </p>
             <div className="flex items-center gap-2 ml-auto">
               <Button
@@ -382,7 +503,7 @@ export function DailyAttendanceClient({
                 <Share2 className="h-4 w-4 text-brand" aria-hidden="true" />
                 <span>{exporting ? "Exporting…" : "Share PNG"}</span>
               </Button>
-              {canEdit && activeRows.length > 0 ? (
+              {canMark && activeRows.length > 0 ? (
                 <Button
                   size="sm"
                   variant="secondary"
@@ -433,7 +554,11 @@ export function DailyAttendanceClient({
                           ? "Saving…"
                           : row.updatedByName
                             ? `Updated by ${row.updatedByName}`
-                            : "Unmarked"}
+                            : row.status === "absent"
+                              ? "Absent by default"
+                              : row.hasJoined
+                                ? "Not taken yet"
+                                : "Joined after this day"}
                       </p>
                     ) : null}
                   </div>
@@ -446,7 +571,7 @@ export function DailyAttendanceClient({
                     >
                       <button
                         type="button"
-                        disabled={isSaving}
+                        disabled={isSaving || !canMark}
                         aria-pressed={isPresent}
                         onClick={() => void handleMarkStatus(row, "present")}
                         className={`inline-flex items-center justify-center gap-1 min-h-11 min-w-[78px] px-2.5 rounded-[8px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
@@ -460,7 +585,7 @@ export function DailyAttendanceClient({
                       </button>
                       <button
                         type="button"
-                        disabled={isSaving}
+                        disabled={isSaving || !canMark}
                         aria-pressed={isAbsent}
                         onClick={() => void handleMarkStatus(row, "absent")}
                         className={`inline-flex items-center justify-center gap-1 min-h-11 min-w-[74px] px-2.5 rounded-[8px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
@@ -496,7 +621,9 @@ export function DailyAttendanceClient({
                           ? "Present"
                           : isAbsent
                             ? "Absent"
-                            : "Unmarked"}
+                            : row.hasJoined
+                              ? "Not taken"
+                              : "Not joined"}
                       </span>
                     </Badge>
                   )}
@@ -504,8 +631,30 @@ export function DailyAttendanceClient({
               );
             })}
           </div>
+
+          {canMark && isTaken ? (
+            <div className="flex justify-center">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setConfirmClearOpen(true)}
+              >
+                <Eraser className="h-4 w-4 text-absent" aria-hidden="true" />
+                <span>Clear Day</span>
+              </Button>
+            </div>
+          ) : null}
         </>
       )}
+
+      {canEdit && addOpen ? (
+        <AddStudentSheet
+          dateKey={data.dateKey}
+          isToday={data.isToday}
+          onClose={closeAdd}
+          onMarkedPresent={handleStudentMarkedPresent}
+        />
+      ) : null}
 
       {canEdit ? (
         <ConfirmDialog
@@ -516,6 +665,19 @@ export function DailyAttendanceClient({
           loading={bulkSaving}
           onConfirm={() => void handleBulkMarkPresent()}
           onCancel={() => setConfirmBulkOpen(false)}
+        />
+      ) : null}
+
+      {canEdit ? (
+        <ConfirmDialog
+          open={confirmClearOpen}
+          title="Clear this day?"
+          description={`This removes every Present and Absent mark for ${formatDateKeyLong(data.dateKey)}, including marks by other admins. The day will no longer count for anyone. This cannot be undone.`}
+          confirmLabel="Clear Day"
+          confirmVariant="danger"
+          loading={clearing}
+          onConfirm={() => void handleClearDay()}
+          onCancel={() => setConfirmClearOpen(false)}
         />
       ) : null}
     </div>

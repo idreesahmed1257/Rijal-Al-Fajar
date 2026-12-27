@@ -15,11 +15,7 @@ interface NavigatorWithStandalone extends Navigator {
   standalone?: boolean;
 }
 
-interface InstallAppButtonProps {
-  compact?: boolean;
-}
-
-export function InstallAppButton({ compact = false }: InstallAppButtonProps) {
+export function InstallAppButton() {
   const { showToast } = useToast();
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -109,14 +105,10 @@ export function InstallAppButton({ compact = false }: InstallAppButtonProps) {
         onClick={() => void handleClick()}
         disabled={installing}
         aria-label={`Install ${APP_CONFIG.name} app`}
-        className={`inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-brand/25 bg-brand/10 text-brand font-semibold hover:bg-brand/15 active:bg-brand/20 transition-colors cursor-pointer shrink-0 ${
-          compact
-            ? "min-h-10 px-2.5 text-xs"
-            : "min-h-11 px-3.5 text-sm w-full"
-        }`}
+        className="inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-brand/25 bg-brand/10 text-brand font-semibold hover:bg-brand/15 active:bg-brand/20 transition-colors cursor-pointer shrink-0 min-h-11 px-3.5 text-sm w-full"
       >
         <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>{installing ? "Installing…" : compact ? "Install" : "Install App"}</span>
+        <span>{installing ? "Installing…" : "Install App"}</span>
       </button>
 
       {helpOpen ? (

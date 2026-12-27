@@ -47,7 +47,8 @@ html,
 body {
   background-color: var(--color-bg);
   color: var(--color-text);
-  overflow-x: hidden;
+  /* clip, not hidden: hidden makes body a scroll container and breaks sticky headers */
+  overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
 }
 

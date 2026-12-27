@@ -214,8 +214,7 @@ describe("End-to-end MongoDB service flows", () => {
     expect(dailyBeforeBulk.counts).toEqual({
       total: 2,
       present: 0,
-      absent: 1,
-      unmarked: 1,
+      absent: 2,
     });
     const omarRow = dailyBeforeBulk.rows.find((r) => r.studentId === s1.id);
     expect(omarRow?.updatedByName).toBe("Tariq Admin");
@@ -235,7 +234,6 @@ describe("End-to-end MongoDB service flows", () => {
       total: 2,
       present: 2,
       absent: 0,
-      unmarked: 0,
     });
     expect(dashboard.weekly.stats.groupPercentage).toBe(
       weekly.stats.groupPercentage

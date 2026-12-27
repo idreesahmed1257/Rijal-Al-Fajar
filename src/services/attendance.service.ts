@@ -11,23 +11,29 @@ import {
   getWeekEndDateKey,
   getWeekStartDateKey,
   formatWeekRange,
+  addMonthsToMonthKey,
+  formatMonth,
+  getMonthDateKeys,
+  getMonthKey,
 } from "@/lib/dates/timezone";
 import { ApiError } from "@/lib/http/responses";
 import {
+  applyAbsentByDefault,
+  calculateAttendancePercentage,
   calculateDailyCounts,
   calculateWeeklyStats,
-  type AttendanceStatus,
   type DailyCounts,
+  type DayRow,
   type WeeklyStatsResult,
   type WeeklyStudentInput,
 } from "@/services/attendance-stats";
 
-export interface DailyAttendanceRow {
+export interface DailyAttendanceRow extends DayRow {
   studentId: string;
   studentName: string;
   studentAddress: string;
-  studentIsActive: boolean;
-  status: AttendanceStatus;
+  /** Days present in the 30 days before this date; regulars are listed first. */
+  recentPresentDays: number;
   updatedByName: string | null;
   updatedAt: string | null;
 }
@@ -52,6 +58,71 @@ export interface WeeklyAttendanceResponse {
   stats: WeeklyStatsResult;
 }
 
+export interface MonthlyAttendanceResponse {
+  monthKey: string;
+  monthLabel: string;
+  previousMonthKey: string;
+  nextMonthKey: string;
+  currentMonthKey: string;
+  todayDateKey: string;
+  /** Only students who came at least once this month. */
+  stats: WeeklyStatsResult;
+  hiddenStudentCount: number;
+}
+
+/**
+ * Leaves out the date itself, so the list does not reorder while it is marked.
+ */
+async function getRecentPresentDays(
+  dateKey: string
+): Promise<Map<string, number>> {
+  const rows = await Attendance.aggregate<{
+    _id: mongoose.Types.ObjectId;
+    count: number;
+  }>([
+    {
+      $match: {
+        status: "present",
+        dateKey: { $gte: addDaysToDateKey(dateKey, -30), $lt: dateKey },
+      },
+    },
+    { $group: { _id: "$studentId", count: { $sum: 1 } } },
+  ]);
+  return new Map(rows.map((row) => [row._id.toString(), row.count]));
+}
+
+/** First day each student counts from: added, or first marked if earlier. */
+async function getFirstMarkedDates(): Promise<Map<string, string>> {
+  const rows = await Attendance.aggregate<{
+    _id: mongoose.Types.ObjectId;
+    first: string;
+  }>([{ $group: { _id: "$studentId", first: { $min: "$dateKey" } } }]);
+  return new Map(rows.map((row) => [row._id.toString(), row.first]));
+}
+
+function getJoinedDateKey(
+  student: { _id: mongoose.Types.ObjectId; createdAt: Date },
+  firstMarked: Map<string, string>
+): string {
+  const created = getDateKey(student.createdAt);
+  const first = firstMarked.get(student._id.toString());
+  return first && first < created ? first : created;
+}
+
+/**
+ * One mark makes everyone else absent that day, so a slip onto a day that has
+ * not happened yet must not be saved.
+ */
+export function assertNotFutureDate(dateKey: string): void {
+  if (dateKey > getTodayDateKey()) {
+    throw new ApiError(
+      400,
+      "Attendance cannot be marked for a future date.",
+      "FUTURE_DATE"
+    );
+  }
+}
+
 function isDuplicateKeyError(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -68,12 +139,15 @@ export async function getDailyAttendance(
   const todayDateKey = getTodayDateKey();
   const dateKey = requestedDateKey ?? todayDateKey;
 
-  const [activeStudents, records] = await Promise.all([
-    Student.find({ isActive: true })
-      .sort({ normalizedName: 1, createdAt: 1 })
-      .lean(),
-    Attendance.find({ dateKey }).lean(),
-  ]);
+  const [activeStudents, records, firstMarked, recentPresent] =
+    await Promise.all([
+      Student.find({ isActive: true })
+        .sort({ normalizedName: 1, createdAt: 1 })
+        .lean(),
+      Attendance.find({ dateKey }).lean(),
+      getFirstMarkedDates(),
+      getRecentPresentDays(dateKey),
+    ]);
 
   const activeIds = new Set(activeStudents.map((s) => s._id.toString()));
   const extraHistoricalStudentIds = records
@@ -103,12 +177,8 @@ export async function getDailyAttendance(
   const recordByStudentId = new Map(
     records.map((r) => [r.studentId.toString(), r])
   );
-  const statusByStudentId = new Map<"present" | "absent" extends never ? never : string, "present" | "absent">(
-    records.map((r) => [r.studentId.toString(), r.status])
-  );
-
   const combinedStudents = [...activeStudents, ...historicalInactiveStudents];
-  const rows: DailyAttendanceRow[] = combinedStudents.map((student) => {
+  const rows = applyAbsentByDefault<DailyAttendanceRow>(combinedStudents.map((student) => {
     const id = student._id.toString();
     const record = recordByStudentId.get(id);
     return {
@@ -116,18 +186,22 @@ export async function getDailyAttendance(
       studentName: student.name,
       studentAddress: student.address ?? "",
       studentIsActive: student.isActive,
+      recentPresentDays: recentPresent.get(id) ?? 0,
       status: record ? record.status : "unmarked",
+      isRecorded: Boolean(record),
+      hasJoined: getJoinedDateKey(student, firstMarked) <= dateKey,
       updatedByName: record
         ? (adminNameMap.get(record.updatedBy.toString()) ?? "Admin")
         : null,
       updatedAt: record ? record.updatedAt.toISOString() : null,
     };
-  });
-
-  const counts = calculateDailyCounts(
-    activeStudents.map((s) => s._id.toString()),
-    statusByStudentId
+  })).sort(
+    (a, b) =>
+      Number(b.studentIsActive) - Number(a.studentIsActive) ||
+      b.recentPresentDays - a.recentPresentDays
   );
+
+  const counts = calculateDailyCounts(rows);
 
   return {
     dateKey,
@@ -150,6 +224,7 @@ export async function markAttendance(input: {
   updatedByName: string;
   updatedAt: string;
 }> {
+  assertNotFutureDate(input.dateKey);
   await connectToDatabase();
 
   const [student, admin] = await Promise.all([
@@ -216,6 +291,7 @@ export async function bulkMarkPresent(input: {
   dateKey: string;
   adminId: string;
 }): Promise<{ updatedCount: number; dateKey: string }> {
+  assertNotFutureDate(input.dateKey);
   await connectToDatabase();
 
   const [activeStudents, admin] = await Promise.all([
@@ -266,25 +342,27 @@ export async function bulkMarkPresent(input: {
   };
 }
 
-export async function getWeeklyAttendance(
-  requestedWeekStart?: string
-): Promise<WeeklyAttendanceResponse> {
+/** Undo a day that was marked by mistake: removes every mark on that date. */
+export async function clearAttendanceDay(
+  dateKey: string
+): Promise<{ deletedCount: number; dateKey: string }> {
   await connectToDatabase();
-  const todayDateKey = getTodayDateKey();
-  const currentWeekStart = getWeekStartDateKey(todayDateKey);
-  const weekStart = requestedWeekStart
-    ? getWeekStartDateKey(requestedWeekStart)
-    : currentWeekStart;
-  const weekEnd = getWeekEndDateKey(weekStart);
-  const weekDateKeys = getWeekDateKeys(weekStart);
+  const { deletedCount } = await Attendance.deleteMany({ dateKey });
+  return { deletedCount, dateKey };
+}
 
-  const [activeStudents, records] = await Promise.all([
+async function getRangeStats(
+  dateKeys: string[],
+  todayDateKey: string
+): Promise<WeeklyStatsResult> {
+  const [activeStudents, records, firstMarked] = await Promise.all([
     Student.find({ isActive: true })
       .sort({ normalizedName: 1, createdAt: 1 })
       .lean(),
     Attendance.find({
-      dateKey: { $gte: weekStart, $lte: weekEnd },
+      dateKey: { $gte: dateKeys[0], $lte: dateKeys[dateKeys.length - 1] },
     }).lean(),
+    getFirstMarkedDates(),
   ]);
 
   const activeIds = new Set(activeStudents.map((s) => s._id.toString()));
@@ -311,20 +389,35 @@ export async function getWeeklyAttendance(
     name: s.name,
     address: s.address ?? "",
     isActive: s.isActive,
-    createdDateKey: getDateKey(s.createdAt),
+    joinedDateKey: getJoinedDateKey(s, firstMarked),
     deactivatedDateKey: s.deactivatedAt ? getDateKey(s.deactivatedAt) : null,
   }));
 
-  const stats = calculateWeeklyStats({
+  return calculateWeeklyStats({
     students: allStudents,
     records: records.map((r) => ({
       studentId: r.studentId.toString(),
       dateKey: r.dateKey,
       status: r.status,
     })),
-    weekDateKeys,
+    weekDateKeys: dateKeys,
     todayDateKey,
   });
+}
+
+export async function getWeeklyAttendance(
+  requestedWeekStart?: string
+): Promise<WeeklyAttendanceResponse> {
+  await connectToDatabase();
+  const todayDateKey = getTodayDateKey();
+  const currentWeekStart = getWeekStartDateKey(todayDateKey);
+  const weekStart = requestedWeekStart
+    ? getWeekStartDateKey(requestedWeekStart)
+    : currentWeekStart;
+  const weekEnd = getWeekEndDateKey(weekStart);
+  const weekDateKeys = getWeekDateKeys(weekStart);
+
+  const stats = await getRangeStats(weekDateKeys, todayDateKey);
 
   return {
     weekStart,
@@ -336,5 +429,44 @@ export async function getWeeklyAttendance(
     isCurrentWeek: weekStart === currentWeekStart,
     weekDateKeys,
     stats,
+  };
+}
+
+export async function getMonthlyAttendance(
+  requestedMonthKey?: string,
+  options: { includeAddresses?: boolean } = {}
+): Promise<MonthlyAttendanceResponse> {
+  await connectToDatabase();
+  const todayDateKey = getTodayDateKey();
+  const currentMonthKey = getMonthKey(todayDateKey);
+  const monthKey = requestedMonthKey ?? currentMonthKey;
+
+  const all = await getRangeStats(getMonthDateKeys(monthKey), todayDateKey);
+  const attended = all.students.filter((student) => student.presentDays > 0);
+  const totalPresent = attended.reduce((sum, s) => sum + s.presentDays, 0);
+  const totalAbsent = attended.reduce((sum, s) => sum + s.absentDays, 0);
+
+  return {
+    monthKey,
+    monthLabel: formatMonth(monthKey),
+    previousMonthKey: addMonthsToMonthKey(monthKey, -1),
+    nextMonthKey: addMonthsToMonthKey(monthKey, 1),
+    currentMonthKey,
+    todayDateKey,
+    stats: {
+      // Home addresses are only for signed-in admins.
+      students: options.includeAddresses
+        ? attended
+        : attended.map((student) => ({ ...student, address: "" })),
+      dayCounts: all.dayCounts.map((day, index) => ({
+        ...day,
+        absent: attended.filter((s) => s.days[index]?.status === "absent")
+          .length,
+      })),
+      totalPresent,
+      totalAbsent,
+      groupPercentage: calculateAttendancePercentage(totalPresent, totalAbsent),
+    },
+    hiddenStudentCount: all.students.length - attended.length,
   };
 }

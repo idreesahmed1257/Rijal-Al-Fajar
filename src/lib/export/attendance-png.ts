@@ -5,6 +5,7 @@ import {
 } from "@/lib/dates/timezone";
 import type {
   DailyAttendanceResponse,
+  MonthlyAttendanceResponse,
   WeeklyAttendanceResponse,
 } from "@/services/attendance.service";
 
@@ -23,8 +24,6 @@ const COLORS = {
   presentBg: "#DCFCE7",
   absent: "#DC2626",
   absentBg: "#FEE2E2",
-  unmarked: "#64748B",
-  unmarkedBg: "#F1F5F9",
   white: "#FFFFFF",
 };
 
@@ -49,33 +48,24 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function drawCrescentMark(
+async function drawLogo(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   size: number
-): void {
-  drawRoundedRect(ctx, x, y, size, size, size * 0.24);
-  ctx.fillStyle = COLORS.brand;
-  ctx.fill();
-
-  const cx = x + size * 0.5;
-  const cy = y + size * 0.5;
+): Promise<void> {
+  const logo = new Image();
+  logo.src = "/icons/icon-192.png";
+  try {
+    await logo.decode();
+  } catch {
+    // A missing logo should not stop the report from being shared.
+    return;
+  }
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx - size * 0.03, cy, size * 0.3, 0, Math.PI * 2);
-  ctx.fillStyle = COLORS.white;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.arc(cx + size * 0.09, cy - size * 0.04, size * 0.24, 0, Math.PI * 2);
-  ctx.fillStyle = COLORS.brand;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.arc(cx + size * 0.16, cy - size * 0.13, size * 0.065, 0, Math.PI * 2);
-  ctx.fillStyle = COLORS.gold;
-  ctx.fill();
+  drawRoundedRect(ctx, x, y, size, size, size * 0.24);
+  ctx.clip();
+  ctx.drawImage(logo, x, y, size, size);
   ctx.restore();
 }
 
@@ -149,7 +139,7 @@ export async function renderDailyAttendancePng(
   ctx.fillStyle = COLORS.brandDark;
   ctx.fill();
 
-  drawCrescentMark(ctx, padding + 32, y + 40, 84);
+  await drawLogo(ctx, padding + 32, y + 40, 84);
 
   ctx.fillStyle = COLORS.sage;
   ctx.font = `600 22px ${FONT_FAMILY}`;
@@ -174,10 +164,9 @@ export async function renderDailyAttendancePng(
     { label: "ACTIVE", value: String(data.counts.total), color: COLORS.ink },
     { label: "PRESENT", value: String(data.counts.present), color: COLORS.present },
     { label: "ABSENT", value: String(data.counts.absent), color: COLORS.absent },
-    { label: "UNMARKED", value: String(data.counts.unmarked), color: COLORS.unmarked },
   ];
   const statGap = 18;
-  const statWidth = (cardWidth - statGap * 3) / 4;
+  const statWidth = (cardWidth - statGap * 2) / 3;
 
   statItems.forEach((item, index) => {
     const sx = padding + index * (statWidth + statGap);
@@ -280,29 +269,13 @@ export async function renderDailyAttendancePng(
       const by = ry + (rowHeight - badgeH) / 2;
 
       drawRoundedRect(ctx, bx, by, badgeW, badgeH, 22);
-      if (row.status === "present") {
-        ctx.fillStyle = COLORS.presentBg;
-        ctx.fill();
-        ctx.fillStyle = COLORS.present;
-      } else if (row.status === "absent") {
-        ctx.fillStyle = COLORS.absentBg;
-        ctx.fill();
-        ctx.fillStyle = COLORS.absent;
-      } else {
-        ctx.fillStyle = COLORS.unmarkedBg;
-        ctx.fill();
-        ctx.fillStyle = COLORS.unmarked;
-      }
+      ctx.fillStyle = COLORS.presentBg;
+      ctx.fill();
+      ctx.fillStyle = COLORS.present;
 
       ctx.font = `700 21px ${FONT_FAMILY}`;
       ctx.textAlign = "center";
-      const label =
-        row.status === "present"
-          ? "✓ Present"
-          : row.status === "absent"
-            ? "✕ Absent"
-            : "— Unmarked";
-      ctx.fillText(label, bx + badgeW / 2, by + 29);
+      ctx.fillText("✓ Present", bx + badgeW / 2, by + 29);
       ctx.textAlign = "left";
     });
   }
@@ -362,7 +335,7 @@ export async function renderWeeklyAttendancePng(
   ctx.fillStyle = COLORS.brandDark;
   ctx.fill();
 
-  drawCrescentMark(ctx, padding + 32, y + 40, 84);
+  await drawLogo(ctx, padding + 32, y + 40, 84);
 
   ctx.fillStyle = COLORS.sage;
   ctx.font = `600 22px ${FONT_FAMILY}`;
@@ -390,10 +363,9 @@ export async function renderWeeklyAttendancePng(
   const summaryItems = [
     { label: "PRESENT", value: String(data.stats.totalPresent), color: COLORS.present },
     { label: "ABSENT", value: String(data.stats.totalAbsent), color: COLORS.absent },
-    { label: "UNMARKED", value: String(data.stats.totalUnmarked), color: COLORS.unmarked },
   ];
   const statGap = 18;
-  const statWidth = (cardWidth - statGap * 2) / 3;
+  const statWidth = (cardWidth - statGap) / 2;
 
   summaryItems.forEach((item, index) => {
     const sx = padding + index * (statWidth + statGap);
@@ -461,7 +433,7 @@ export async function renderWeeklyAttendancePng(
       ctx.fillStyle = COLORS.muted;
       ctx.font = `600 18px ${FONT_FAMILY}`;
       ctx.fillText(
-        `${student.presentDays}P · ${student.absentDays}A · ${student.unmarkedDays}U`,
+        `${student.presentDays}P · ${student.absentDays}A`,
         padding + 28,
         student.address ? ry + 88 : ry + 76
       );
@@ -482,14 +454,10 @@ export async function renderWeeklyAttendancePng(
           ctx.fillStyle = COLORS.absentBg;
           ctx.fill();
           ctx.fillStyle = COLORS.absent;
-        } else if (cell.isFuture || !cell.isExpected) {
+        } else {
           ctx.fillStyle = COLORS.surfaceSubtle;
           ctx.fill();
           ctx.fillStyle = "#CBD5E1";
-        } else {
-          ctx.fillStyle = COLORS.unmarkedBg;
-          ctx.fill();
-          ctx.fillStyle = COLORS.unmarked;
         }
 
         ctx.textAlign = "center";
@@ -534,6 +502,144 @@ export async function renderWeeklyAttendancePng(
   );
   ctx.textAlign = "left";
 
+  return canvasToBlob(canvas);
+}
+
+export async function renderMonthlyAttendancePng(
+  data: MonthlyAttendanceResponse
+): Promise<Blob> {
+  const { students, dayCounts } = data.stats;
+  const width = 1400;
+  const padding = 40;
+  const headerHeight = 152;
+  const tableHeadHeight = 56;
+  const rowHeight = 52;
+  const nameWidth = 290;
+  const totalsWidth = 110;
+  const cardWidth = width - padding * 2;
+  const cardHeight = tableHeadHeight + students.length * rowHeight + 12;
+  const height = padding * 2 + headerHeight + 24 + cardHeight + 60;
+
+  const scale = 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Canvas is not supported in this browser.");
+  }
+  ctx.scale(scale, scale);
+  ctx.fillStyle = COLORS.bg;
+  ctx.fillRect(0, 0, width, height);
+
+  let y = padding;
+  drawRoundedRect(ctx, padding, y, cardWidth, headerHeight, 24);
+  ctx.fillStyle = COLORS.brandDark;
+  ctx.fill();
+  await drawLogo(ctx, padding + 32, y + 34, 84);
+  ctx.fillStyle = COLORS.sage;
+  ctx.font = `600 22px ${FONT_FAMILY}`;
+  ctx.fillText(`${APP_CONFIG.name.toUpperCase()} · MONTHLY`, padding + 140, y + 62);
+  ctx.fillStyle = COLORS.white;
+  ctx.font = `700 40px ${FONT_FAMILY}`;
+  ctx.fillText(data.monthLabel, padding + 140, y + 110);
+  ctx.textAlign = "right";
+  ctx.fillStyle = COLORS.gold;
+  ctx.font = `700 48px ${FONT_FAMILY}`;
+  ctx.fillText(
+    data.stats.groupPercentage !== null ? `${data.stats.groupPercentage}%` : "—",
+    padding + cardWidth - 32,
+    y + 84
+  );
+  ctx.fillStyle = COLORS.sage;
+  ctx.font = `600 18px ${FONT_FAMILY}`;
+  ctx.fillText(
+    `${data.stats.totalPresent} PRESENT · ${data.stats.totalAbsent} ABSENT`,
+    padding + cardWidth - 32,
+    y + 116
+  );
+
+  y += headerHeight + 24;
+  drawRoundedRect(ctx, padding, y, cardWidth, cardHeight, 20);
+  ctx.fillStyle = COLORS.surface;
+  ctx.fill();
+  ctx.strokeStyle = COLORS.border;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const daysX = padding + nameWidth;
+  const dayWidth = (cardWidth - nameWidth - totalsWidth) / dayCounts.length;
+  const right = padding + cardWidth - 24;
+
+  ctx.font = `700 16px ${FONT_FAMILY}`;
+  ctx.fillStyle = COLORS.muted;
+  ctx.textAlign = "left";
+  ctx.fillText("STUDENT", padding + 24, y + 35);
+  ctx.textAlign = "center";
+  dayCounts.forEach((_, index) =>
+    ctx.fillText(String(index + 1), daysX + (index + 0.5) * dayWidth, y + 35)
+  );
+  ctx.textAlign = "right";
+  ctx.fillText("TOTAL", right, y + 35);
+
+  students.forEach((student, rowIndex) => {
+    const ry = y + tableHeadHeight + rowIndex * rowHeight;
+    const baseline = ry + rowHeight / 2 + 7;
+    ctx.beginPath();
+    ctx.moveTo(padding + 24, ry);
+    ctx.lineTo(right, ry);
+    ctx.strokeStyle = COLORS.border;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = `600 21px ${FONT_FAMILY}`;
+    ctx.fillText(
+      truncateText(ctx, student.name, nameWidth - 36),
+      padding + 24,
+      baseline
+    );
+
+    const size = dayWidth - 4;
+    student.days.forEach((cell, index) => {
+      const cx = daysX + index * dayWidth + 2;
+      const cy = ry + (rowHeight - size) / 2;
+      drawRoundedRect(ctx, cx, cy, size, size, 6);
+      ctx.fillStyle =
+        cell.status === "present"
+          ? COLORS.presentBg
+          : cell.status === "absent"
+            ? COLORS.absentBg
+            : COLORS.surfaceSubtle;
+      ctx.fill();
+      if (cell.status === "unmarked") return;
+      ctx.textAlign = "center";
+      ctx.font = `700 15px ${FONT_FAMILY}`;
+      ctx.fillStyle =
+        cell.status === "present" ? COLORS.present : COLORS.absent;
+      ctx.fillText(
+        cell.status === "present" ? "✓" : "✕",
+        cx + size / 2,
+        cy + size / 2 + 5
+      );
+    });
+
+    ctx.textAlign = "right";
+    ctx.font = `700 24px ${FONT_FAMILY}`;
+    ctx.fillStyle = COLORS.present;
+    ctx.fillText(String(student.presentDays), right, baseline);
+  });
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = `500 18px ${FONT_FAMILY}`;
+  ctx.fillText(
+    `${APP_CONFIG.name}  ·  ${data.monthLabel}  ·  Asia/Karachi`,
+    width / 2,
+    y + cardHeight + 42
+  );
+  ctx.textAlign = "left";
   return canvasToBlob(canvas);
 }
 

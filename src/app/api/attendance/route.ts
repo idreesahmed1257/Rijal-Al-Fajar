@@ -1,7 +1,12 @@
 import { NextRequest } from "next/server";
 import { requireAdmin } from "@/lib/auth/session";
-import { dateKeySchema, markAttendanceSchema } from "@/lib/validations/schemas";
 import {
+  clearDaySchema,
+  dateKeySchema,
+  markAttendanceSchema,
+} from "@/lib/validations/schemas";
+import {
+  clearAttendanceDay,
   getDailyAttendance,
   markAttendance,
 } from "@/services/attendance.service";
@@ -30,6 +35,17 @@ export async function PUT(request: NextRequest) {
       adminId: admin.id,
     });
     return jsonOk({ record });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    await requireAdmin();
+    const body: unknown = await request.json();
+    const { dateKey } = clearDaySchema.parse(body);
+    return jsonOk(await clearAttendanceDay(dateKey));
   } catch (error) {
     return handleApiError(error);
   }

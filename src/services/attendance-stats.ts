@@ -1,12 +1,16 @@
 import { compareDateKeys } from "@/lib/dates/timezone";
 
+/**
+ * A student is either present or absent on any day attendance was taken.
+ * "unmarked" only means there is nothing to count: nobody was marked that day,
+ * the day is in the future, or the student had not joined yet.
+ */
 export type AttendanceStatus = "present" | "absent" | "unmarked";
 
 export interface DailyCounts {
   total: number;
   present: number;
   absent: number;
-  unmarked: number;
 }
 
 export interface WeeklyStudentInput {
@@ -14,7 +18,7 @@ export interface WeeklyStudentInput {
   name: string;
   address?: string;
   isActive: boolean;
-  createdDateKey: string;
+  joinedDateKey: string;
   deactivatedDateKey: string | null;
 }
 
@@ -38,7 +42,6 @@ export interface WeeklyStudentSummary {
   isActive: boolean;
   presentDays: number;
   absentDays: number;
-  unmarkedDays: number;
   attendancePercentage: number | null;
   days: WeeklyDayCell[];
 }
@@ -47,7 +50,6 @@ export interface WeeklyDayGroupCount {
   dateKey: string;
   present: number;
   absent: number;
-  unmarked: number;
   isFuture: boolean;
 }
 
@@ -56,7 +58,6 @@ export interface WeeklyStatsResult {
   dayCounts: WeeklyDayGroupCount[];
   totalPresent: number;
   totalAbsent: number;
-  totalUnmarked: number;
   groupPercentage: number | null;
 }
 
@@ -71,25 +72,39 @@ export function calculateAttendancePercentage(
   return Math.round((present / denominator) * 100);
 }
 
+export interface DayRow {
+  studentIsActive: boolean;
+  status: AttendanceStatus;
+  /** An admin set this status; otherwise it follows from the rest of the day. */
+  isRecorded: boolean;
+  hasJoined: boolean;
+}
+
+/** Once anyone is marked on a day, everyone else is absent until tapped. */
+export function applyAbsentByDefault<T extends DayRow>(rows: T[]): T[] {
+  const isTaken = rows.some((row) => row.isRecorded);
+  return rows.map((row) =>
+    row.isRecorded
+      ? row
+      : {
+          ...row,
+          status:
+            isTaken && row.hasJoined && row.studentIsActive
+              ? "absent"
+              : "unmarked",
+        }
+  );
+}
+
 export function calculateDailyCounts(
-  activeStudentIds: string[],
-  recordsByStudentId: Map<string, "present" | "absent">
+  rows: Pick<DayRow, "studentIsActive" | "status">[]
 ): DailyCounts {
-  const total = activeStudentIds.length;
-  let present = 0;
-  let absent = 0;
-
-  for (const studentId of activeStudentIds) {
-    const status = recordsByStudentId.get(studentId);
-    if (status === "present") {
-      present += 1;
-    } else if (status === "absent") {
-      absent += 1;
-    }
-  }
-
-  const unmarked = Math.max(0, total - present - absent);
-  return { total, present, absent, unmarked };
+  const active = rows.filter((row) => row.studentIsActive);
+  return {
+    total: active.length,
+    present: active.filter((row) => row.status === "present").length,
+    absent: active.filter((row) => row.status === "absent").length,
+  };
 }
 
 export function isStudentExpectedOnDate(
@@ -100,7 +115,7 @@ export function isStudentExpectedOnDate(
   if (compareDateKeys(dateKey, todayDateKey) > 0) {
     return false;
   }
-  if (compareDateKeys(dateKey, student.createdDateKey) < 0) {
+  if (compareDateKeys(dateKey, student.joinedDateKey) < 0) {
     return false;
   }
   if (
@@ -122,39 +137,40 @@ export function calculateWeeklyStats(params: {
   const { students, records, weekDateKeys, todayDateKey } = params;
 
   const recordMap = new Map<string, "present" | "absent">();
+  const takenDateKeys = new Set<string>();
   for (const rec of records) {
+    takenDateKeys.add(rec.dateKey);
     recordMap.set(`${rec.studentId}:${rec.dateKey}`, rec.status);
   }
 
   const dayTotalsMap = new Map<
     string,
-    { present: number; absent: number; unmarked: number; isFuture: boolean }
+    { present: number; absent: number; isFuture: boolean }
   >();
   for (const dateKey of weekDateKeys) {
     dayTotalsMap.set(dateKey, {
       present: 0,
       absent: 0,
-      unmarked: 0,
       isFuture: compareDateKeys(dateKey, todayDateKey) > 0,
     });
   }
 
   let totalPresent = 0;
   let totalAbsent = 0;
-  let totalUnmarked = 0;
 
   const studentSummaries: WeeklyStudentSummary[] = students.map((student) => {
     let presentDays = 0;
     let absentDays = 0;
-    let unmarkedDays = 0;
 
     const days: WeeklyDayCell[] = weekDateKeys.map((dateKey) => {
       const isFuture = compareDateKeys(dateKey, todayDateKey) > 0;
-      const recorded = recordMap.get(`${student.id}:${dateKey}`);
       const expected = isStudentExpectedOnDate(student, dateKey, todayDateKey);
+      const status =
+        recordMap.get(`${student.id}:${dateKey}`) ??
+        (expected && takenDateKeys.has(dateKey) ? "absent" : "unmarked");
       const dayBucket = dayTotalsMap.get(dateKey)!;
 
-      if (recorded === "present") {
+      if (status === "present") {
         presentDays += 1;
         totalPresent += 1;
         dayBucket.present += 1;
@@ -166,7 +182,7 @@ export function calculateWeeklyStats(params: {
         };
       }
 
-      if (recorded === "absent") {
+      if (status === "absent") {
         absentDays += 1;
         totalAbsent += 1;
         dayBucket.absent += 1;
@@ -176,12 +192,6 @@ export function calculateWeeklyStats(params: {
           isFuture,
           isExpected: true,
         };
-      }
-
-      if (expected) {
-        unmarkedDays += 1;
-        totalUnmarked += 1;
-        dayBucket.unmarked += 1;
       }
 
       return {
@@ -199,7 +209,6 @@ export function calculateWeeklyStats(params: {
       isActive: student.isActive,
       presentDays,
       absentDays,
-      unmarkedDays,
       attendancePercentage: calculateAttendancePercentage(
         presentDays,
         absentDays
@@ -208,13 +217,17 @@ export function calculateWeeklyStats(params: {
     };
   });
 
+  // Regulars first. Equal students keep the alphabetical order they came in.
+  studentSummaries.sort(
+    (a, b) => b.presentDays - a.presentDays || a.absentDays - b.absentDays
+  );
+
   const dayCounts: WeeklyDayGroupCount[] = weekDateKeys.map((dateKey) => {
     const bucket = dayTotalsMap.get(dateKey)!;
     return {
       dateKey,
       present: bucket.present,
       absent: bucket.absent,
-      unmarked: bucket.unmarked,
       isFuture: bucket.isFuture,
     };
   });
@@ -224,7 +237,6 @@ export function calculateWeeklyStats(params: {
     dayCounts,
     totalPresent,
     totalAbsent,
-    totalUnmarked,
     groupPercentage: calculateAttendancePercentage(totalPresent, totalAbsent),
   };
 }

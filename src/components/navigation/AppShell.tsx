@@ -7,7 +7,7 @@ import {
   Home,
   CheckSquare,
   Users,
-  CalendarDays,
+  CalendarRange,
   UserCircle2,
   Shield,
   LogOut,
@@ -23,14 +23,19 @@ const ADMIN_NAV_ITEMS = [
   { href: "/dashboard", label: "Home", icon: Home },
   { href: "/attendance", label: "Attendance", icon: CheckSquare },
   { href: "/students", label: "Students", icon: Users },
-  { href: "/weekly", label: "Weekly", icon: CalendarDays },
+  { href: "/monthly", label: "Reports", icon: CalendarRange },
 ] as const;
 
 const PUBLIC_NAV_ITEMS = [
   { href: "/dashboard", label: "Home", icon: Home },
   { href: "/attendance", label: "Attendance", icon: CheckSquare },
-  { href: "/weekly", label: "Weekly", icon: CalendarDays },
+  { href: "/monthly", label: "Reports", icon: CalendarRange },
 ] as const;
+
+function isActivePath(pathname: string, href: string): boolean {
+  if (href === "/monthly" && pathname === "/weekly") return true;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 interface AppShellProps {
   admin: AuthenticatedAdmin | null;
@@ -82,7 +87,7 @@ export function AppShell({ admin, children }: AppShellProps) {
   return (
     <div className="min-h-dvh flex flex-col bg-canvas">
       <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-line">
-        <div className="mx-auto max-w-3xl px-4 h-14 flex items-center justify-between gap-3">
+        <div className="mx-auto max-w-3xl lg:max-w-5xl px-4 h-14 flex items-center justify-between gap-3">
           <Link
             href="/dashboard"
             className="flex items-center gap-2.5 min-w-0"
@@ -95,12 +100,12 @@ export function AppShell({ admin, children }: AppShellProps) {
 
           <nav
             aria-label="Primary desktop navigation"
-            className="hidden md:flex items-center gap-1"
+            className="hidden lg:flex items-center gap-1"
           >
             {navItems.map((item) => {
               const Icon = item.icon;
               const active =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+                isActivePath(pathname, item.href);
               return (
                 <Link
                   key={item.href}
@@ -119,8 +124,6 @@ export function AppShell({ admin, children }: AppShellProps) {
           </nav>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <InstallAppButton compact />
-
             {admin ? (
               <div className="relative" ref={menuRef}>
                 <button
@@ -192,13 +195,17 @@ export function AppShell({ admin, children }: AppShellProps) {
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-3xl px-4 pt-4 pb-24 md:pb-8">
+      <main className="flex-1 mx-auto w-full max-w-3xl px-4 pt-4 pb-24 lg:pb-8">
         {children}
+        {/* Mounted on every page so the browser's install event is not missed. */}
+        <div className={pathname === "/dashboard" ? "mt-4" : "hidden"}>
+          <InstallAppButton />
+        </div>
       </main>
 
       <nav
         aria-label="Primary mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 backdrop-blur border-t border-line pb-safe"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 backdrop-blur border-t border-line pb-safe"
       >
         <div
           className={`grid ${admin ? "grid-cols-4" : "grid-cols-3"} max-w-3xl mx-auto`}
@@ -206,7 +213,7 @@ export function AppShell({ admin, children }: AppShellProps) {
           {navItems.map((item) => {
             const Icon = item.icon;
             const active =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
+              isActivePath(pathname, item.href);
             return (
               <Link
                 key={item.href}

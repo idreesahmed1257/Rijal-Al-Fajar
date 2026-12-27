@@ -9,8 +9,12 @@ Private, mobile-first web application (installable PWA) for managing daily and w
 - **Administrator Authentication**: Email/password sign-in with bcrypt password hashing, HTTP-only same-site signed cookies, login rate limiting, and owner-managed administrator accounts (no public self-registration).
 - **Student Management**: Add, edit, deactivate, and reactivate students (name and optional address), with duplicate-name confirmation and historical attendance preservation.
 - **One-Tap Daily Attendance**: Mobile-first Present/Absent segmented controls with immediate saving, optimistic UI with rollback on error, **Mark All Present**, date picker, and last-updated administrator attribution.
-- **Monday–Sunday Weekly Reporting**: Weekly navigation, per-student Present/Absent/Unmarked counts, attendance percentage (excluding unmarked and future days), and tappable day-by-day drilldown.
-- **Dashboard Summary**: At-a-glance active student count, today's Present/Absent/Unmarked counts, current week attendance percentage, and quick actions.
+- **Add a New Child While Marking**: **Add Student** on the attendance sheet asks only for a name and optional address, then saves the child as Present for the selected date. If the name already exists, it offers to mark that child instead (reactivating them if needed).
+- **Present or Absent, Nothing Else**: Once any student is marked on a day, everyone else counts as Absent for that day until an admin taps them. Days nobody was marked, and days before a student joined (first marked or added), are not counted. Future dates cannot be marked, and **Clear Day** undoes a day marked by mistake.
+- **Monday–Sunday Weekly Reporting**: Weekly navigation, per-student Present/Absent counts, attendance percentage, and tappable day-by-day drilldown.
+- **Monthly Report**: `/monthly` is an Excel-style sheet (address, name, every day, total) that swipes or drags sideways, with **Share PNG** for WhatsApp. Students who never came that month are left out. Addresses are shown to signed-in admins only and are never in the image.
+- **Regulars First**: Reports list the students with the most Present days first. The marking sheet uses the 30 days before the open date, so it does not reorder while marking.
+- **Dashboard Summary**: At-a-glance active student count, today's Present/Absent counts, current week attendance percentage, and quick actions.
 - **Installable PWA**: Web app manifest, standalone Android display mode, emerald theme color, and app icons.
 
 ## Tech Stack
