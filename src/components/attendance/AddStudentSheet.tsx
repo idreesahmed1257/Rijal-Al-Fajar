@@ -42,6 +42,7 @@ function toPresentRow(
     status: record.status,
     isRecorded: true,
     recentPresentDays: 0,
+    streakBefore: 0,
     hasJoined: true,
     updatedByName: record.updatedByName,
     updatedAt: record.updatedAt,

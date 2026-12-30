@@ -43,6 +43,8 @@ export interface WeeklyStudentSummary {
   presentDays: number;
   absentDays: number;
   attendancePercentage: number | null;
+  /** Days present in a row, up to the end of the period or today. */
+  streak: number;
   days: WeeklyDayCell[];
 }
 
@@ -96,6 +98,36 @@ export function applyAbsentByDefault<T extends DayRow>(rows: T[]): T[] {
   );
 }
 
+/**
+ * Days present in a row for each student, counting back from the newest day.
+ * Pass only days that were taken, so a day nobody marked breaks no streak.
+ */
+export function calculateStreaks(
+  presentIdsNewestFirst: string[][]
+): Map<string, number> {
+  const streaks = new Map<string, number>();
+  for (const [index, presentIds] of presentIdsNewestFirst.entries()) {
+    const unbroken = presentIds.filter(
+      (id) => (streaks.get(id) ?? 0) === index
+    );
+    if (unbroken.length === 0) break;
+    for (const id of unbroken) streaks.set(id, index + 1);
+  }
+  return streaks;
+}
+
+/** Shorter runs get no badge. */
+export const MIN_STREAK_DAYS = 3;
+
+/** The streak on the open day: it grows when present and ends when absent. */
+export function getStreakOnDay(row: {
+  status: AttendanceStatus;
+  streakBefore: number;
+}): number {
+  if (row.status === "absent") return 0;
+  return row.streakBefore + (row.status === "present" ? 1 : 0);
+}
+
 export function calculateDailyCounts(
   rows: Pick<DayRow, "studentIsActive" | "status">[]
 ): DailyCounts {
@@ -133,8 +165,9 @@ export function calculateWeeklyStats(params: {
   records: WeeklyRecordInput[];
   weekDateKeys: string[];
   todayDateKey: string;
+  streaks?: Map<string, number>;
 }): WeeklyStatsResult {
-  const { students, records, weekDateKeys, todayDateKey } = params;
+  const { students, records, weekDateKeys, todayDateKey, streaks } = params;
 
   const recordMap = new Map<string, "present" | "absent">();
   const takenDateKeys = new Set<string>();
@@ -213,6 +246,7 @@ export function calculateWeeklyStats(params: {
         presentDays,
         absentDays
       ),
+      streak: streaks?.get(student.id) ?? 0,
       days,
     };
   });

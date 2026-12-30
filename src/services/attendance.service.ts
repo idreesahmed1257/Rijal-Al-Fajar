@@ -21,6 +21,7 @@ import {
   applyAbsentByDefault,
   calculateAttendancePercentage,
   calculateDailyCounts,
+  calculateStreaks,
   calculateWeeklyStats,
   type DailyCounts,
   type DayRow,
@@ -34,6 +35,8 @@ export interface DailyAttendanceRow extends DayRow {
   studentAddress: string;
   /** Days present in the 30 days before this date; regulars are listed first. */
   recentPresentDays: number;
+  /** Days present in a row before this date, not counting the date itself. */
+  streakBefore: number;
   updatedByName: string | null;
   updatedAt: string | null;
 }
@@ -91,6 +94,29 @@ async function getRecentPresentDays(
   return new Map(rows.map((row) => [row._id.toString(), row.count]));
 }
 
+async function getStreaks(throughDateKey: string): Promise<Map<string, number>> {
+  const days = await Attendance.aggregate<{
+    _id: string;
+    present: mongoose.Types.ObjectId[];
+  }>([
+    { $match: { dateKey: { $lte: throughDateKey } } },
+    {
+      $group: {
+        _id: "$dateKey",
+        present: {
+          $push: {
+            $cond: [{ $eq: ["$status", "present"] }, "$studentId", "$$REMOVE"],
+          },
+        },
+      },
+    },
+    { $sort: { _id: -1 } },
+  ]);
+  return calculateStreaks(
+    days.map((day) => day.present.map((id) => id.toString()))
+  );
+}
+
 /** First day each student counts from: added, or first marked if earlier. */
 async function getFirstMarkedDates(): Promise<Map<string, string>> {
   const rows = await Attendance.aggregate<{
@@ -139,7 +165,7 @@ export async function getDailyAttendance(
   const todayDateKey = getTodayDateKey();
   const dateKey = requestedDateKey ?? todayDateKey;
 
-  const [activeStudents, records, firstMarked, recentPresent] =
+  const [activeStudents, records, firstMarked, recentPresent, streaks] =
     await Promise.all([
       Student.find({ isActive: true })
         .sort({ normalizedName: 1, createdAt: 1 })
@@ -147,6 +173,7 @@ export async function getDailyAttendance(
       Attendance.find({ dateKey }).lean(),
       getFirstMarkedDates(),
       getRecentPresentDays(dateKey),
+      getStreaks(addDaysToDateKey(dateKey, -1)),
     ]);
 
   const activeIds = new Set(activeStudents.map((s) => s._id.toString()));
@@ -187,6 +214,7 @@ export async function getDailyAttendance(
       studentAddress: student.address ?? "",
       studentIsActive: student.isActive,
       recentPresentDays: recentPresent.get(id) ?? 0,
+      streakBefore: streaks.get(id) ?? 0,
       status: record ? record.status : "unmarked",
       isRecorded: Boolean(record),
       hasJoined: getJoinedDateKey(student, firstMarked) <= dateKey,
@@ -355,14 +383,16 @@ async function getRangeStats(
   dateKeys: string[],
   todayDateKey: string
 ): Promise<WeeklyStatsResult> {
-  const [activeStudents, records, firstMarked] = await Promise.all([
+  const lastDateKey = dateKeys[dateKeys.length - 1]!;
+  const [activeStudents, records, firstMarked, streaks] = await Promise.all([
     Student.find({ isActive: true })
       .sort({ normalizedName: 1, createdAt: 1 })
       .lean(),
     Attendance.find({
-      dateKey: { $gte: dateKeys[0], $lte: dateKeys[dateKeys.length - 1] },
+      dateKey: { $gte: dateKeys[0], $lte: lastDateKey },
     }).lean(),
     getFirstMarkedDates(),
+    getStreaks(lastDateKey < todayDateKey ? lastDateKey : todayDateKey),
   ]);
 
   const activeIds = new Set(activeStudents.map((s) => s._id.toString()));
@@ -402,6 +432,7 @@ async function getRangeStats(
     })),
     weekDateKeys: dateKeys,
     todayDateKey,
+    streaks,
   });
 }
 

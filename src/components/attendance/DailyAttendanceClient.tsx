@@ -28,6 +28,7 @@ import type {
 import {
   applyAbsentByDefault,
   calculateDailyCounts,
+  getStreakOnDay,
 } from "@/services/attendance-stats";
 import {
   addDaysToDateKey,
@@ -44,6 +45,7 @@ import { AddStudentSheet } from "@/components/attendance/AddStudentSheet";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { StreakBadge } from "@/components/ui/StreakBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -139,24 +141,23 @@ export function DailyAttendanceClient({
 
   function handleStudentMarkedPresent(row: DailyAttendanceRow, dateKey: string) {
     localChangeRef.current += 1;
-    setData((prev) =>
-      prev.dateKey === dateKey
-        ? {
-            ...prev,
-            rows: applyAbsentByDefault(
-              [
-                ...prev.rows.filter((r) => r.studentId !== row.studentId),
-                {
-                  ...row,
-                  recentPresentDays:
-                    prev.rows.find((r) => r.studentId === row.studentId)
-                      ?.recentPresentDays ?? 0,
-                },
-              ].sort(compareRows)
-            ),
-          }
-        : prev
-    );
+    setData((prev) => {
+      if (prev.dateKey !== dateKey) return prev;
+      const existing = prev.rows.find((r) => r.studentId === row.studentId);
+      return {
+        ...prev,
+        rows: applyAbsentByDefault(
+          [
+            ...prev.rows.filter((r) => r.studentId !== row.studentId),
+            {
+              ...row,
+              recentPresentDays: existing?.recentPresentDays ?? 0,
+              streakBefore: existing?.streakBefore ?? 0,
+            },
+          ].sort(compareRows)
+        ),
+      };
+    });
     setAddOpen(false);
     showToast(`${row.studentName} marked Present.`, "success");
   }
@@ -535,6 +536,7 @@ export function DailyAttendanceClient({
                   }`}
                 >
                   <div className="min-w-0 flex-1 space-y-0.5">
+                    <StreakBadge days={getStreakOnDay(row)} />
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <p className="font-semibold text-[15px] text-ink leading-snug break-words">
                         {row.studentName}

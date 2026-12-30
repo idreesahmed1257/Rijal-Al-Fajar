@@ -12,7 +12,8 @@ Private, mobile-first web application (installable PWA) for managing daily and w
 - **Add a New Child While Marking**: **Add Student** on the attendance sheet asks only for a name and optional address, then saves the child as Present for the selected date. If the name already exists, it offers to mark that child instead (reactivating them if needed).
 - **Present or Absent, Nothing Else**: Once any student is marked on a day, everyone else counts as Absent for that day until an admin taps them. Days nobody was marked, and days before a student joined (first marked or added), are not counted. Future dates cannot be marked, and **Clear Day** undoes a day marked by mistake.
 - **Monday–Sunday Weekly Reporting**: Weekly navigation, per-student Present/Absent counts, attendance percentage, and tappable day-by-day drilldown.
-- **Monthly Report**: `/monthly` is an Excel-style sheet (address, name, every day, total) that swipes or drags sideways, with **Share PNG** for WhatsApp. Students who never came that month are left out. Addresses are shown to signed-in admins only and are never in the image.
+- **Monthly Report**: `/monthly` is an Excel-style sheet (address, name, every day, total) that swipes or drags sideways, with **Share PNG** for WhatsApp and a **CSV** download for Excel or Google Sheets. Students who never came that month are left out. Addresses are shown to signed-in admins only and are never in the image or the CSV.
+- **Streaks**: A flame badge above each name on the daily and weekly screens, and beside it on the monthly sheet, shows how many days in a row the student has been Present (from 3 days up). The shared PNGs show it beside the name. An Absent day ends the streak; a day nobody was marked does not. When looking at an earlier day, week, or month, it shows the streak as it stood then.
 - **Regulars First**: Reports list the students with the most Present days first. The marking sheet uses the 30 days before the open date, so it does not reorder while marking.
 - **Dashboard Summary**: At-a-glance active student count, today's Present/Absent counts, current week attendance percentage, and quick actions.
 - **Installable PWA**: Web app manifest, standalone Android display mode, emerald theme color, and app icons.
@@ -74,7 +75,7 @@ Never commit `.env` or `.env.local`.
    npm run dev
    ```
 
-   Open `http://localhost:3000`.
+   Open `http://localhost:4000`.
 
 ## Scripts & Verification
 

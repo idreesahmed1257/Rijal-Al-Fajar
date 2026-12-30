@@ -74,6 +74,20 @@ describe("Monthly attendance", () => {
       ["Late", 1, 1],
     ]);
     expect(month.hiddenStudentCount).toBe(1);
+    // Nov 4 was never taken, so it does not break the streak.
+    expect(month.stats.students.map((s) => s.streak)).toEqual([3, 0]);
+    const streaksBefore = async (dateKey: string) =>
+      Object.fromEntries(
+        (await getDailyAttendance(dateKey)).rows.map((r) => [
+          r.studentName,
+          r.streakBefore,
+        ])
+      );
+    expect(await streaksBefore("2026-11-05")).toEqual({
+      Regular: 2,
+      Late: 1,
+      Never: 0,
+    });
     expect(month.stats).toMatchObject({
       totalPresent: 4,
       totalAbsent: 1,

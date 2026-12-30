@@ -1,8 +1,10 @@
 import { APP_CONFIG } from "@/config/app";
+import { downloadBlob } from "@/lib/export/download";
 import {
   formatDateKeyLong,
   WEEKDAY_SINGLE_LABELS,
 } from "@/lib/dates/timezone";
+import { getStreakOnDay, MIN_STREAK_DAYS } from "@/services/attendance-stats";
 import type {
   DailyAttendanceResponse,
   MonthlyAttendanceResponse,
@@ -18,6 +20,7 @@ const COLORS = {
   brandDark: "#0B3D2E",
   sage: "#A7BFA8",
   gold: "#C5A15A",
+  goldBg: "#F6EFE0",
   ink: "#1F2933",
   muted: "#667085",
   present: "#15803D",
@@ -82,6 +85,72 @@ function truncateText(
     truncated = truncated.slice(0, -1);
   }
   return `${truncated}…`;
+}
+
+/** The Lucide flame, on a 24 by 24 grid. */
+const FLAME_PATH =
+  "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z";
+
+/**
+ * Draws the name in the current font and color with the streak badge beside
+ * it. The badge is part of maxWidth, so a long name is cut and not the badge.
+ */
+function drawNameWithStreak(
+  ctx: CanvasRenderingContext2D,
+  name: string,
+  streak: number,
+  x: number,
+  baseline: number,
+  maxWidth: number,
+  badgeHeight: number
+): void {
+  if (streak < MIN_STREAK_DAYS) {
+    ctx.fillText(truncateText(ctx, name, maxWidth), x, baseline);
+    return;
+  }
+
+  const label = String(streak);
+  const labelFont = `700 ${Math.round(badgeHeight * 0.6)}px ${FONT_FAMILY}`;
+  const flameSize = badgeHeight * 0.64;
+  const inset = badgeHeight * 0.32;
+  const gap = badgeHeight * 0.14;
+
+  ctx.save();
+  ctx.font = labelFont;
+  const badgeWidth =
+    inset * 2 + flameSize + gap + ctx.measureText(label).width;
+  ctx.restore();
+
+  const shownName = truncateText(ctx, name, maxWidth - badgeWidth - 10);
+  ctx.fillText(shownName, x, baseline);
+  const badgeX = x + ctx.measureText(shownName).width + 10;
+  const centerY = baseline - badgeHeight * 0.26;
+
+  ctx.save();
+  drawRoundedRect(
+    ctx,
+    badgeX,
+    centerY - badgeHeight / 2,
+    badgeWidth,
+    badgeHeight,
+    badgeHeight / 2
+  );
+  ctx.fillStyle = COLORS.goldBg;
+  ctx.fill();
+  ctx.strokeStyle = COLORS.gold;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = labelFont;
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, badgeX + inset + flameSize + gap, centerY + 1);
+
+  ctx.translate(badgeX + inset, centerY - flameSize / 2);
+  ctx.scale(flameSize / 24, flameSize / 24);
+  ctx.fillStyle = COLORS.gold;
+  ctx.fill(new Path2D(FLAME_PATH));
+  ctx.restore();
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -247,10 +316,14 @@ export async function renderDailyAttendancePng(
       const displayName = row.studentIsActive
         ? row.studentName
         : `${row.studentName} (Inactive)`;
-      ctx.fillText(
-        truncateText(ctx, displayName, cardWidth - 300),
+      drawNameWithStreak(
+        ctx,
+        displayName,
+        getStreakOnDay(row),
         padding + 76,
-        row.studentAddress ? ry + 39 : ry + 51
+        row.studentAddress ? ry + 39 : ry + 51,
+        cardWidth - 300,
+        32
       );
 
       if (row.studentAddress) {
@@ -414,10 +487,14 @@ export async function renderWeeklyAttendancePng(
 
       ctx.fillStyle = COLORS.ink;
       ctx.font = `700 24px ${FONT_FAMILY}`;
-      ctx.fillText(
-        truncateText(ctx, student.name, 360),
+      drawNameWithStreak(
+        ctx,
+        student.name,
+        student.streak,
         padding + 28,
-        student.address ? ry + 34 : ry + 42
+        student.address ? ry + 34 : ry + 42,
+        376,
+        30
       );
 
       if (student.address) {
@@ -514,7 +591,7 @@ export async function renderMonthlyAttendancePng(
   const headerHeight = 152;
   const tableHeadHeight = 56;
   const rowHeight = 52;
-  const nameWidth = 290;
+  const nameWidth = 350;
   const totalsWidth = 110;
   const cardWidth = width - padding * 2;
   const cardHeight = tableHeadHeight + students.length * rowHeight + 12;
@@ -595,10 +672,14 @@ export async function renderMonthlyAttendancePng(
     ctx.textAlign = "left";
     ctx.fillStyle = COLORS.ink;
     ctx.font = `600 21px ${FONT_FAMILY}`;
-    ctx.fillText(
-      truncateText(ctx, student.name, nameWidth - 36),
+    drawNameWithStreak(
+      ctx,
+      student.name,
+      student.streak,
       padding + 24,
-      baseline
+      baseline,
+      nameWidth - 36,
+      28
     );
 
     const size = dayWidth - 4;
@@ -669,13 +750,6 @@ export async function shareOrDownloadPng(
     }
   }
 
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(blob, filename);
   return "downloaded";
 }

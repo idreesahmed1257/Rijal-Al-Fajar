@@ -3,7 +3,9 @@ import {
   applyAbsentByDefault,
   calculateAttendancePercentage,
   calculateDailyCounts,
+  calculateStreaks,
   calculateWeeklyStats,
+  getStreakOnDay,
   type DayRow,
 } from "@/services/attendance-stats";
 import { getWeekDateKeys } from "@/lib/dates/timezone";
@@ -47,6 +49,22 @@ describe("Attendance statistics calculations", () => {
         row({ status: "present", isRecorded: true, studentIsActive: false }),
       ])
     ).toEqual({ total: 1, present: 1, absent: 0 });
+  });
+
+  it("counts streaks back from the newest day until the first miss", () => {
+    const streaks = calculateStreaks([
+      ["ali", "bilal"],
+      ["ali"],
+      ["ali", "bilal", "omar"],
+    ]);
+    expect(Object.fromEntries(streaks)).toEqual({ ali: 3, bilal: 1 });
+    expect(calculateStreaks([[], ["ali"]]).size).toBe(0);
+  });
+
+  it("grows the streak when present and ends it when absent", () => {
+    const on = (status: DayRow["status"]) =>
+      getStreakOnDay({ status, streakBefore: 19 });
+    expect([on("present"), on("unmarked"), on("absent")]).toEqual([20, 19, 0]);
   });
 
   it("returns null percentage when there is nothing to count", () => {

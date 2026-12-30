@@ -2,16 +2,25 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CalendarRange, ChevronLeft, ChevronRight, Share2 } from "lucide-react";
+import {
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Share2,
+} from "lucide-react";
 import type { MonthlyAttendanceResponse } from "@/services/attendance.service";
 import { formatDateKeyShort } from "@/lib/dates/timezone";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
+import { buildMonthlyAttendanceCsv } from "@/lib/export/attendance-csv";
 import {
   renderMonthlyAttendancePng,
   shareOrDownloadPng,
 } from "@/lib/export/attendance-png";
+import { downloadBlob } from "@/lib/export/download";
 import { ReportTabs } from "@/components/navigation/ReportTabs";
 import { Badge } from "@/components/ui/Badge";
+import { StreakBadge } from "@/components/ui/StreakBadge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { DragScroll } from "@/components/ui/DragScroll";
@@ -84,6 +93,20 @@ export function MonthlyAttendanceClient({
       showToast("Could not export monthly PNG. Please try again.", "error");
     } finally {
       setExporting(false);
+    }
+  }
+
+  function handleExportCsv() {
+    try {
+      downloadBlob(
+        new Blob([buildMonthlyAttendanceCsv(data)], {
+          type: "text/csv;charset=utf-8",
+        }),
+        `fajr-monthly-${data.monthKey}.csv`
+      );
+      showToast("Monthly attendance CSV downloaded.", "success");
+    } catch {
+      showToast("Could not export monthly CSV. Please try again.", "error");
     }
   }
 
@@ -170,16 +193,26 @@ export function MonthlyAttendanceClient({
                 ? ` · ${data.hiddenStudentCount} who never came hidden`
                 : ""}
             </p>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={exporting}
-              onClick={() => void handleExportPng()}
-              className="shrink-0"
-            >
-              <Share2 className="h-4 w-4 text-brand" aria-hidden="true" />
-              <span>{exporting ? "Exporting…" : "Share PNG"}</span>
-            </Button>
+            <div className="flex shrink-0 gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={handleExportCsv}
+                aria-label="Download CSV"
+              >
+                <Download className="h-4 w-4 text-brand" aria-hidden="true" />
+                <span>CSV</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={exporting}
+                onClick={() => void handleExportPng()}
+              >
+                <Share2 className="h-4 w-4 text-brand" aria-hidden="true" />
+                <span>{exporting ? "Exporting…" : "Share PNG"}</span>
+              </Button>
+            </div>
           </div>
 
           <Card padded={false} className="overflow-hidden">
@@ -235,9 +268,14 @@ export function MonthlyAttendanceClient({
                       ) : null}
                       <th
                         scope="row"
-                        className="sticky left-0 z-10 bg-surface border-b border-r border-line px-3 py-2 min-w-28 max-w-36 text-left text-[13px] font-semibold leading-tight text-ink break-words"
+                        className="sticky left-0 z-10 bg-surface border-b border-r border-line px-3 py-2 min-w-28 max-w-40 text-left text-[13px] font-semibold leading-tight text-ink break-words"
                       >
-                        {student.name}
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="min-w-0">{student.name}</span>
+                          <span className="shrink-0">
+                            <StreakBadge days={student.streak} />
+                          </span>
+                        </div>
                       </th>
                       {student.days.map((cell) => (
                         <td

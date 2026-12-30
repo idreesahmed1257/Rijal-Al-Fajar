@@ -27,6 +27,7 @@ import { ReportTabs } from "@/components/navigation/ReportTabs";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { StreakBadge } from "@/components/ui/StreakBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -233,6 +234,7 @@ export function WeeklyAttendanceClient({
               <Card key={student.studentId} className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
+                    <StreakBadge days={student.streak} />
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <h2 className="font-semibold text-base text-ink break-words">
                         {student.name}
@@ -339,6 +341,7 @@ export function WeeklyAttendanceClient({
                     <tr key={student.studentId} className="hover:bg-surface-subtle/30">
                       <td className="py-3 pl-4 pr-3 font-medium text-ink">
                         <div className="space-y-0.5">
+                          <StreakBadge days={student.streak} />
                           <div className="flex items-center gap-1.5">
                             <span>{student.name}</span>
                             {!student.isActive ? (
